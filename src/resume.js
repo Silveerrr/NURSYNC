@@ -48,7 +48,7 @@ export function sharingControls(cv) {
   </form>`;
 }
 
-export function nfcPage(cv, urls, canWrite) {
+export function nfcPage(cv, urls, directNfc) {
   const cardReady = !!cv.card_id;
   return heading('My NFC Card', 'Share your latest saved CV with a link, QR code, or NFC card.', nav('cv', 'Edit CV', 'secondary'))
     + (cv.data.name ? `<div class="work-grid">
@@ -66,10 +66,11 @@ export function nfcPage(cv, urls, canWrite) {
         ${cardReady ? `<label class="field"><span>NFC card URL</span><input readonly id="card-url" value="${html(urls.card)}"></label>
           ${!cv.visible ? '<p class="muted">Your card link is paused while your CV is private.</p>' : ''}
           <div class="actions">${action('copy', 'Copy card link', 'card-url')}
-            ${canWrite && cv.visible ? action('write-card', 'Write NFC card', '', '') : ''}
+            ${directNfc && cv.visible ? action('write-card', 'Write NFC card', '', '') + action('verify-card', 'Verify NFC card') : ''}
             ${action('revoke-card', 'Revoke card link', '', 'danger')}</div>
-          <p>Copy this URL into an NFC writer and write it as a URL record on a writable NDEF card.
-            ${canWrite ? 'You can also write it here on this device.' : 'Writing from the website requires a supported NFC browser and a public HTTPS address.'}</p>
+          <p>${directNfc ? 'Turn on NFC, write to a writable NDEF card, then verify it here.'
+            : 'To program a card, open NURSYNC in Chrome on an NFC-enabled Android phone or use a native NFC writer app.'}</p>
+          <p>Once programmed, tap the card with a compatible phone and open the notification to view the CV.</p>
           <p>If you lose your card, revoke its link. Activate a new one for your replacement card.</p>` : ''}
       </section><section class="card public-preview"><h2>Shared CV preview</h2>${cvDocument(documentForSharing(cv))}</section>
     </div>` : `<section class="card">${empty('Save a CV to set up sharing and your NFC card.')}${nav('cv', 'Open CV Creator')}</section>`);

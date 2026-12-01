@@ -170,6 +170,10 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .app-shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar, .workspace-label { display: none; }
   .mobile-brand, .topbar .menu-button { display: inline-flex; }
+  .topbar { gap: .5rem; }
+  .top-actions { flex-wrap: nowrap; gap: .35rem; }
+  .top-actions .button { min-height: 44px; padding-inline: .65rem; white-space: nowrap; }
+  .top-actions .desktop-login { display: none; }
   #mobile-menu {
     position: absolute; inset: 100% 0 auto; display: grid; gap: .22rem;
     grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); overflow: auto;
@@ -184,7 +188,7 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .page-head, .callout, .listing { flex-wrap: wrap; align-items: start; }
   .topbar { padding-inline: .75rem; }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   .top-actions { gap: .25rem; }
   .top-actions .button { padding-inline: .485rem; font-size: .82rem; }
   .mobile-brand .brand { gap: .32rem; font-size: 1.075rem; }

@@ -81,8 +81,16 @@ try {
   }
   await wireRealtime(context);
   await context.addInitScript(() => {
-    window.NDEFReader = class {
+    window.NDEFReader = class extends EventTarget {
       async write(payload) { window.writtenCardUrl = payload.records[0].data; }
+      async scan({signal}) {
+        window.simulateNfcTap = (url) => {
+          if (signal.aborted) return;
+          this.dispatchEvent(Object.assign(new Event('reading'), {
+            message: {records: [{recordType: 'url', data: new TextEncoder().encode(url)}]},
+          }));
+        };
+      }
     };
   });
   const authEvents = [];
@@ -179,6 +187,16 @@ try {
   await page.getByRole('button', {name: 'Write NFC card'}).click();
   await shown(page.getByText('Card written. Tap it on a compatible phone to open the CV.'));
   assert.equal(await page.evaluate(() => window.writtenCardUrl), card);
+  const verifyCard = page.getByRole('button', {name: 'Verify NFC card'});
+  await verifyCard.click();
+  await page.evaluate((url) => window.simulateNfcTap(url), card);
+  await shown(page.getByText('Card verified. It contains your current NURSYNC card link.'));
+  await verifyCard.click();
+  await page.evaluate(() => window.simulateNfcTap('https://example.test/another-card'));
+  await shown(page.getByText(/This card has a different or missing URL/));
+  await verifyCard.click();
+  await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await shown(page.getByText('NFC operation stopped.'));
 
   const visitorContext = await browser.newContext();
   await wireRealtime(visitorContext);
@@ -254,6 +272,20 @@ try {
   await shown(visitor.getByText('No CPD programs have been published yet.'));
   await shown(visitor.getByRole('link', {name: 'PRC CPDAS'}));
   catalogPublished = true;
+
+  await visitor.goto(base + '#home');
+  await shown(visitor.getByRole('heading', {name: /Sync your skills/}));
+  for (const width of [320, 375, 390, 430]) {
+    await visitor.setViewportSize({width, height: 750});
+    const geometry = await visitor.locator('.top-actions').evaluate((actions) => {
+      const [signup, menu] = [...actions.children].slice(-2).map((button) => button.getBoundingClientRect());
+      return {aligned: signup.top === menu.top, fits: document.documentElement.scrollWidth <= innerWidth};
+    });
+    assert.deepEqual(geometry, {aligned: true, fits: true});
+  }
+  await visitor.getByRole('button', {name: 'Menu', exact: true}).click();
+  await shown(visitor.getByRole('navigation', {name: 'Mobile navigation'}).getByRole('link', {name: 'Log in'}));
+  await visitor.setViewportSize({width: 1280, height: 720});
 
   await visitor.goto(base + '#signup?role=employer');
   assert.equal(await visitor.getByLabel('Account type').inputValue(), 'employer');

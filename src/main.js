@@ -36,7 +36,7 @@ const state = {
   saved: [],
   cv: null,
   profile: null,
-  cardWriting: null,
+  cardOperation: null,
   authBusy: false,
   edited: false,
   pending: 0,
@@ -94,7 +94,8 @@ function navigation(links, page) {
 function shell(page, content) {
   const personal = workspaceLinks(state.member);
   const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
-    : `${nav('login', 'Log in', 'outline')}${nav('signup', 'Sign up')}`;
+    : `${nav('login', 'Log in', 'outline desktop-login')}${nav('signup', 'Sign up')}`;
+  const mobileItems = state.session ? [...primary, ...personal] : [...primary, ['login', 'Log in']];
   root.innerHTML = `<div class="app-shell">
     <aside class="sidebar">${brand}
       <nav aria-label="Main navigation">${navigation(primary, page)}</nav>
@@ -105,7 +106,7 @@ function shell(page, content) {
       <header class="topbar"><div class="mobile-brand">${brand}</div>
         <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
         <div class="actions top-actions">${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>
-        <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation([...primary, ...personal], page)}</nav>
+        <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
       </header>
       <main id="main" class="content" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
@@ -126,8 +127,8 @@ function shareLinks(cv) {
   };
 }
 
-function writeSupported(url) {
-  return isSecureContext && 'NDEFReader' in window && Boolean(safeUrl(url));
+function supportsCardTools(url) {
+  return isSecureContext && typeof window.NDEFReader === 'function' && Boolean(safeUrl(url));
 }
 
 async function initializeShared() {
@@ -251,7 +252,7 @@ async function getPage(page, params, renderId) {
     const cv = await ownCV();
     if (escapePage(page, renderId)) state.cv = cv;
     const urls = shareLinks(cv);
-    return nfcPage(cv, urls, writeSupported(urls.card));
+    return nfcPage(cv, urls, supportsCardTools(urls.card));
   }
   if (page === 'settings') return member
     ? settingsPage(member, state.session.user, allowed('nurse') ? await ownCV() : null) : accountGate('Account Settings');
@@ -624,34 +625,58 @@ async function copyField(id) {
   }
 }
 
-async function writeCard() {
+function readCardUrl(reader, signal) {
+  return new Promise((resolve, reject) => {
+    reader.addEventListener('reading', ({message}) => {
+      const urlRecord = message.records.find(({recordType}) => recordType === 'url');
+      resolve(urlRecord?.data ? new TextDecoder().decode(urlRecord.data) : '');
+    }, {once: true, signal});
+    reader.addEventListener('readingerror', () => reject(new Error('Unable to read card.')), {once: true, signal});
+    signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+    reader.scan({signal}).catch(reject);
+  });
+}
+
+async function operateCard(writing) {
+  if (state.cardOperation) throw new Error('Finish the current NFC operation first.');
   const {card} = shareLinks(state.cv);
-  if (!state.cv.visible || !writeSupported(card)) throw new Error('Use an NFC writer to write the card URL as a URL record.');
+  if (!state.cv.visible || !supportsCardTools(card)) throw new Error('Open NURSYNC in Chrome on an NFC-enabled Android phone to use the card tools.');
   const controller = new AbortController();
-  state.cardWriting = controller;
+  state.cardOperation = controller;
   const timer = setTimeout(() => controller.abort(), 30000);
   const progress = document.createElement('div');
   progress.className = 'notice';
-  progress.innerHTML = 'Hold a writable NFC card against your phone. <button type="button" data-action="cancel-write">Cancel</button>';
+  progress.innerHTML = `<span role="status">Hold ${writing ? 'a writable NFC card' : 'your NFC card'} against the back of your phone.</span>
+    <button type="button" class="button outline" data-action="cancel-card-operation">Cancel</button>`;
   document.getElementById('card-url').closest('.card').append(progress);
   try {
-    await new window.NDEFReader().write({records: [{recordType: 'url', data: card}]}, {signal: controller.signal});
-    notify('Card written. Tap it on a compatible phone to open the CV.');
+    const reader = new window.NDEFReader();
+    if (writing) {
+      await reader.write({records: [{recordType: 'url', data: card}]}, {signal: controller.signal});
+      notify('Card written. Tap it on a compatible phone to open the CV.');
+    } else if (await readCardUrl(reader, controller.signal) === card) {
+      notify('Card verified. It contains your current NURSYNC card link.');
+    } else {
+      notify('This card has a different or missing URL. Use Write NFC card to program it for this CV.', true);
+    }
   } catch (error) {
-    if (error.name === 'AbortError') notify('NFC writing stopped.');
-    else throw new Error('The card could not be written. Check that NFC is enabled and the card is writable.');
+    if (controller.signal.aborted) notify('NFC operation stopped.');
+    else if (error.name === 'NotAllowedError') throw new Error('Allow NFC access in Chrome and try again.');
+    else throw new Error(writing ? 'The card could not be written. Check that NFC is enabled and the card is writable.'
+      : 'The card could not be read. Check that NFC is enabled and hold the card against the back of your phone.');
   } finally {
     clearTimeout(timer);
+    controller.abort();
     progress.remove();
-    state.cardWriting = null;
+    state.cardOperation = null;
   }
 }
 
 async function clickAction(target, id) {
   if (target === 'download-cv') return downloadCV(readCV(root.querySelector('form[data-form="cv"]')));
   if (target === 'copy') return copyField(id);
-  if (target === 'write-card') return writeCard();
-  if (target === 'cancel-write') return state.cardWriting?.abort();
+  if (target === 'write-card' || target === 'verify-card') return operateCard(target === 'write-card');
+  if (target === 'cancel-card-operation') return state.cardOperation?.abort();
   if (target === 'retry') return render();
   if (target === 'refresh-live') {
     if (hasEdits() && !window.confirm('Discard your unsaved changes and refresh this page?')) return;
@@ -759,7 +784,7 @@ async function initialize() {
     document.getElementById('main')?.focus();
   });
   window.addEventListener('hashchange', () => {
-    state.cardWriting?.abort();
+    state.cardOperation?.abort();
     void render({focus: true});
   });
   if (cloud) {
