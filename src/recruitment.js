@@ -9,8 +9,9 @@ const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
 const interview = (item) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
   <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p></div>` : '';
 
-export function jobCards(jobs, saved) {
-  return jobs.length ? jobs.map((job) => vacancyCard(job, saved.includes(job.id))).join('') : empty('No jobs match your search.');
+export function jobCards(jobs, saved, hasListings) {
+  return jobs.length ? jobs.map((job) => vacancyCard(job, saved.includes(job.id))).join('')
+    : empty(hasListings ? 'No jobs match your search.' : 'No nursing jobs have been published yet.');
 }
 
 function vacancyCard(job, saved, match) {
@@ -30,7 +31,7 @@ export function jobsPage(jobs, saved, nurse, ready) {
       ${field('search', 'Search role, employer, skill, or location', '', {type: 'search'})}
       ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
       ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
-    </form></section><div id="job-results">${jobCards(jobs, saved)}</div>`
+    </form></section><div id="job-results">${jobCards(jobs, saved, jobs.length > 0)}</div>`
     : '<p class="notice">Live job listings require a connected cloud project.</p>');
 }
 

@@ -109,13 +109,13 @@ export function legalPage(page) {
   </article>`;
 }
 
-export function cpdList(list) {
+export function cpdList(list, hasListings) {
   return list.length ? list.map((course) => `<article class="card listing">
     <div><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
       <div class="chips">${badge(course.kind)}${badge(course.mode)}${badge(course.units + ' CPD units')}</div>
       <p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>
     </div><div>${safeUrl(course.registration_url) ? external(safeUrl(course.registration_url), 'Register with provider') : ''}</div>
-  </article>`).join('') : empty('No CPD listings match your search.');
+  </article>`).join('') : empty(hasListings ? 'No CPD listings match your search.' : 'No CPD programs have been published yet.');
 }
 
 export function cpdPage(list, ready) {
@@ -123,7 +123,7 @@ export function cpdPage(list, ready) {
     + `<section class="card"><p>Verify program accreditation and approved units in ${external(prcPrograms, 'PRC CPDAS')} before registering with a provider.</p>
       ${ready ? `<form class="filters" data-filter="cpd">${field('search', 'Search by title or provider', '', {type: 'search'})}
         ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid'])}</form>` : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
-    </section><div id="cpd-results">${ready ? cpdList(list) : ''}</div>`;
+    </section><div id="cpd-results">${ready ? cpdList(list, list.length > 0) : ''}</div>`;
 }
 
 export function alertsPage(notifications) {

@@ -48,7 +48,7 @@ p { margin: 0 0 .75rem; }
   background: linear-gradient(145deg, var(--deep), var(--emerald)); color: white; letter-spacing: 0;
 }
 .sidebar .brand { margin: 0 .55rem 1.9rem; }
-.sidebar nav, #mobile-menu { display: grid; gap: .22rem; }
+.sidebar nav { display: grid; gap: .22rem; }
 .sidebar nav a, #mobile-menu a {
   display: block; padding: .6rem .8rem; border-radius: .55rem;
   text-decoration: none; font-size: .94rem; font-weight: 680; color: var(--muted);
@@ -63,7 +63,7 @@ p { margin: 0 0 .75rem; }
   background: rgb(255 255 255 / 94%); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px);
 }
 .workspace-label { color: var(--muted); font-size: .92rem; font-weight: 650; }
-.mobile-brand, .menu-button, #mobile-menu { display: none; }
+.mobile-brand, .topbar .menu-button, #mobile-menu { display: none; }
 .content { width: 100%; max-width: 1210px; flex: 1; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem); }
 .content:focus { outline: none; }
 footer {
@@ -169,10 +169,12 @@ textarea { min-height: 6.2rem; resize: vertical; }
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar, .workspace-label { display: none; }
-  .mobile-brand, .menu-button { display: inline-flex; }
+  .mobile-brand, .topbar .menu-button { display: inline-flex; }
   #mobile-menu {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
-    padding: .75rem 1rem; background: white; border-bottom: 1px solid var(--line);
+    position: absolute; inset: 100% 0 auto; display: grid; gap: .22rem;
+    grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); overflow: auto;
+    max-height: 70vh; max-height: 70dvh; padding: .75rem 1rem;
+    background: white; border-bottom: 1px solid var(--line); box-shadow: var(--shadow);
   }
 }
 @media (max-width: 660px) {

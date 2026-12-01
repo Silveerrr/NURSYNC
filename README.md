@@ -108,6 +108,12 @@ set role = 'admin'
 where id = 'REPLACE-WITH-THE-VERIFIED-AUTH-USER-UUID' and role = 'nurse';
 ```
 
+### Publish the first listings
+
+**Find Jobs.** Sign up with a separate Employer account, verify its email, and save the organization name in Employer Profile. In the Admin Dashboard, open the employer under **Accounts**, select **Verify submitted organization**, and click **Update account**. The employer can then use **Employer Dashboard → Post a vacancy**. In **Admin Dashboard → Vacancy moderation**, select **Publish** for that vacancy and click **Save decision**.
+
+**CPD Finder.** Check the program and approved units in [PRC CPDAS](https://cpdas.prc.gov.ph/public/index.aspx/main-page.aspx) and get the registration link, date, and fee from the provider. In **Admin Dashboard → Manage CPD listings → Add a CPD listing**, fill out the program details, check **Publish this verified listing**, and click **Add listing**.
+
 ## Local verification
 
 ```powershell

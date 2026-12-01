@@ -25,6 +25,7 @@ const authSession = {access_token: 'eyJhbGciOiJub25lIn0.' + payload + '.test', e
 const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null, visible: false, share_contacts: false};
 const days = new Date().toISOString().slice(0, 10);
 const alerts = [];
+let catalogPublished = true;
 
 Object.assign(process.env, {
   VITE_SUPABASE_URL: projectUrl,
@@ -121,15 +122,15 @@ try {
         template: cv.template, data: cv.share_contacts ? cv.data : publicFields,
       } : null;
     } else if (path === '/rest/v1/jobs') {
-      data = [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
-        market: 'Philippines', skills: ['BLS'], min_years: 2}];
+      data = catalogPublished ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
+        market: 'Philippines', skills: ['BLS'], min_years: 2}] : [];
     } else if (path === '/rest/v1/saved_jobs' || path === '/rest/v1/tickets') {
       data = [];
     } else if (path === '/rest/v1/notifications') {
       data = alerts;
     } else if (path === '/rest/v1/cpd_listings') {
-      data = [{id: shareId, title: 'Patient Safety', provider: 'Teaching Center', kind: 'Webinar', mode: 'Online',
-        units: 2, accreditation: 'QA TEST', fee: 'Free', start_date: days, registration_url: 'https://example.test/registration'}];
+      data = catalogPublished ? [{id: shareId, title: 'Patient Safety', provider: 'Teaching Center', kind: 'Webinar', mode: 'Online',
+        units: 2, accreditation: 'QA TEST', fee: 'Free', start_date: days, registration_url: 'https://example.test/registration'}] : [];
     } else {
       throw new Error('Unexpected test request ' + request.method() + ' ' + path);
     }
@@ -216,12 +217,37 @@ try {
   alerts.push({id: shareId, message: 'Interview invitation for Staff nurse', created_at: new Date().toISOString(), read: false});
   await change('notifications', 'INSERT', 'nurse_id=eq.' + id);
   await shown(page.getByText('Interview invitation for Staff nurse'));
-  await page.setViewportSize({width: 360, height: 780});
-  await page.getByRole('button', {name: 'Menu'}).click();
-  await page.getByRole('link', {name: 'FAQ', exact: true}).click();
+  await gone(page.getByRole('button', {name: 'Menu', exact: true}));
+  await page.getByRole('link', {name: 'CV Creator', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'CV Creator', exact: true}));
+  await page.setViewportSize({width: 360, height: 620});
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const toggle = page.getByRole('button', {name: 'Menu', exact: true});
+  const menu = page.getByRole('navigation', {name: 'Mobile navigation'});
+  await toggle.click();
+  const menuBox = await menu.boundingBox();
+  assert.ok(menuBox.y >= 0 && menuBox.y + menuBox.height <= 620);
+  assert.ok(await page.evaluate(() => scrollY) > 500);
+  await page.keyboard.press('Escape');
+  await gone(menu);
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await toggle.evaluate((button) => document.activeElement === button), true);
+  await toggle.click();
+  await menu.getByRole('link', {name: 'CV Creator', exact: true}).click();
+  await gone(menu);
+  await toggle.click();
+  await menu.getByRole('link', {name: 'FAQ', exact: true}).click();
   await page.getByText('Who can I contact if I have questions or concerns?', {exact: true}).click();
   await shown(page.getByText(/For questions, technical concerns/));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  catalogPublished = false;
+  await visitor.goto(base + '#jobs');
+  await shown(visitor.getByText('No nursing jobs have been published yet.'));
+  await visitor.goto(base + '#cpd');
+  await shown(visitor.getByText('No CPD programs have been published yet.'));
+  await shown(visitor.getByRole('link', {name: 'PRC CPDAS'}));
+  catalogPublished = true;
 
   await visitor.goto(base + '#signup?role=employer');
   assert.equal(await visitor.getByLabel('Account type').inputValue(), 'employer');

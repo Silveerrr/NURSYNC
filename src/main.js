@@ -104,8 +104,8 @@ function shell(page, content) {
       <header class="topbar"><div class="mobile-brand">${brand}</div>
         <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
         <div class="actions top-actions">${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>
+        <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation([...primary, ...personal], page)}</nav>
       </header>
-      <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation([...primary, ...personal], page)}</nav>
       <main id="main" class="content" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
@@ -277,7 +277,8 @@ function hasEdits() {
 }
 
 function deferRefresh() {
-  return state.pending || hasEdits() || document.querySelector('#main details[open], #mobile-menu:not([hidden])');
+  return state.pending || hasEdits() || document.querySelector('#main details[open]')
+    || document.getElementById('mobile-menu')?.getClientRects().length;
 }
 
 function showUpdate() {
@@ -565,11 +566,11 @@ function applyFilter(form) {
   if (form.dataset.filter === 'jobs') {
     const jobs = state.jobs.filter((entry) => [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
       && (!market || entry.market === market) && (list !== 'saved' || state.saved.includes(entry.id)));
-    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved);
+    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved, state.jobs.length > 0);
   } else if (form.dataset.filter === 'cpd') {
     const cpd = state.cpd.filter((entry) => [entry.title, entry.provider].join(' ').toLowerCase().includes(query)
       && (!mode || entry.mode === mode));
-    document.getElementById('cpd-results').innerHTML = cpdList(cpd);
+    document.getElementById('cpd-results').innerHTML = cpdList(cpd, state.cpd.length > 0);
   }
 }
 
@@ -693,14 +694,25 @@ async function clickAction(target, id) {
   await render({keepPosition: true});
 }
 
+function setMobileMenu(open, restoreFocus = false) {
+  const menu = document.getElementById('mobile-menu');
+  const toggle = root.querySelector('[data-action="menu"]');
+  menu.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  if (restoreFocus) toggle.focus({preventScroll: true});
+}
+
 async function handleClick(event) {
+  const mobileLink = event.target.closest('#mobile-menu a');
+  if (mobileLink) {
+    setMobileMenu(false, mobileLink.hash === location.hash);
+    return;
+  }
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const target = button.dataset.action;
   if (target === 'menu') {
-    const menu = document.getElementById('mobile-menu');
-    menu.hidden = !menu.hidden;
-    button.setAttribute('aria-expanded', String(!menu.hidden));
+    setMobileMenu(button.getAttribute('aria-expanded') === 'false');
     return;
   }
   button.disabled = true;
@@ -722,6 +734,12 @@ async function initialize() {
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleInput);
   root.addEventListener('click', handleClick);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.getElementById('mobile-menu')?.getClientRects().length) {
+      event.preventDefault();
+      setMobileMenu(false, true);
+    }
+  });
   document.querySelector('.skip').addEventListener('click', (event) => {
     event.preventDefault();
     document.getElementById('main')?.focus();
