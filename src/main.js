@@ -4,7 +4,7 @@ import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc,
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
-import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, matchesPage, profilePage} from './recruitment.js';
+import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
@@ -31,6 +31,7 @@ const state = {
   recovery: false,
   renderId: 0,
   jobs: [],
+  jooble: null,
   cpd: [],
   saved: [],
   cv: null,
@@ -174,6 +175,17 @@ const savedQuery = () => result(table('saved_jobs').select('job_id'));
 const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
 const ownCV = () => my('cvs');
 
+async function fetchJooble() {
+  try {
+    const response = await fetch('/api/jooble', {signal: AbortSignal.timeout(6500)});
+    if (!response.headers.get('content-type')?.includes('application/json')) return null;
+    const feed = await response.json();
+    return feed?.enabled && Array.isArray(feed.jobs) ? feed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function getPage(page, params, renderId) {
   const member = state.member;
   const allowed = (role) => member && !member.suspended && (!role || member.role === role);
@@ -207,10 +219,11 @@ async function getPage(page, params, renderId) {
     return cpdPage(entries, cloudReady);
   }
   if (page === 'jobs') {
-    const [jobs, saved] = cloudReady ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : []]) : [[], []];
+    const [jobs, saved, jooble] = cloudReady
+      ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble()]) : [[], [], null];
     const identifiers = saved.map((entry) => entry.job_id);
-    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers});
-    return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady);
+    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble});
+    return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble);
   }
   if (page === 'job') {
     const id = params.get('id');
@@ -566,7 +579,8 @@ function applyFilter(form) {
   if (form.dataset.filter === 'jobs') {
     const jobs = state.jobs.filter((entry) => [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
       && (!market || entry.market === market) && (list !== 'saved' || state.saved.includes(entry.id)));
-    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved, state.jobs.length > 0);
+    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved, state.jobs.length > 0, state.jooble?.enabled);
+    document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, {search, market, list});
   } else if (form.dataset.filter === 'cpd') {
     const cpd = state.cpd.filter((entry) => [entry.title, entry.provider].join(' ').toLowerCase().includes(query)
       && (!mode || entry.mode === mode));

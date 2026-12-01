@@ -137,6 +137,9 @@ try {
     await route.fulfill({json: data});
   };
   await context.route(projectUrl + '/**', serveFixture);
+  await context.route('**/api/jooble', (route) => route.fulfill({json: {
+    enabled: true, jobs: [{title: 'Clinic Nurse', company: 'Partner clinic', location: 'Cebu', link: 'https://ph.jooble.org/jdp/123'}],
+  }}));
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [];
@@ -204,8 +207,11 @@ try {
   await shown(visitor.getByRole('heading', {name: 'Ada Cruz, RN'}));
   await page.getByRole('link', {name: 'Find Jobs', exact: true}).click();
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
+  await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
+  assert.equal(await page.getByRole('link', {name: 'View on Jooble'}).getAttribute('href'), 'https://ph.jooble.org/jdp/123');
   await page.getByLabel('Location filter').selectOption('International');
   await shown(page.getByText('No jobs match your search.'));
+  await gone(page.getByRole('heading', {name: 'Nursing jobs from Jooble'}));
   await page.getByRole('link', {name: 'Job recommendations'}).click();
   await shown(page.getByText(/2 of 2 listed criteria met/));
   await page.getByRole('link', {name: 'CPD Finder', exact: true}).click();
