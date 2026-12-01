@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright-core';
+import {createServer} from 'vite';
+
+const paths = [
+  process.env.NURSYNC_BROWSER_PATH,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/chromium',
+].filter(Boolean);
+const executablePath = paths.find(existsSync);
+if (!executablePath) throw new Error('Set NURSYNC_BROWSER_PATH to an installed Chromium or Microsoft Edge executable.');
+
+const projectUrl = 'https://nursync-browser-test.example.test';
+const publicOrigin = 'https://nursync-browser-test.example.org';
+const id = '20000000-0000-4000-8000-000000000001';
+const shareId = '20000000-0000-4000-8000-000000000007';
+const cardId = '20000000-0000-4000-8000-000000000008';
+const users = {id, email: 'nurse@example.test', aud: 'authenticated'};
+const payload = Buffer.from(JSON.stringify({sub: id, exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url');
+const authSession = {access_token: 'eyJhbGciOiJub25lIn0.' + payload + '.test', expires_in: 3600,
+  refresh_token: 'token', token_type: 'bearer', user: users};
+const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null, visible: false, share_contacts: false};
+const days = new Date().toISOString().slice(0, 10);
+const alerts = [];
+
+Object.assign(process.env, {
+  VITE_SUPABASE_URL: projectUrl,
+  VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+  VITE_PUBLIC_ORIGIN: publicOrigin,
+});
+const server = await createServer({
+  configFile: false,
+  server: {port: 0, host: '127.0.0.1'},
+});
+let browser;
+try {
+  await server.listen();
+  const base = server.resolvedUrls.local[0];
+  browser = await chromium.launch({executablePath, headless: true});
+  const context = await browser.newContext({acceptDownloads: true});
+  const channels = new Map();
+  async function wireRealtime(browserContext) {
+    await browserContext.routeWebSocket('wss://nursync-browser-test.example.test/realtime/v1/websocket?**', (socket) => {
+      const watches = new Map();
+      channels.set(socket, watches);
+      socket.onMessage((message) => {
+        const [join, ref, topic, event, payload] = JSON.parse(message.toString());
+        const response = {};
+        if (event === 'phx_join') {
+          const bindings = payload.config.postgres_changes.map((binding, index) => ({...binding, id: index + 1}));
+          watches.set(topic, {join, bindings});
+          response.postgres_changes = bindings;
+        }
+        if (event === 'phx_leave') watches.delete(topic);
+        if (['phx_join', 'phx_leave', 'heartbeat'].includes(event)) {
+          socket.send(JSON.stringify([join, ref, topic, 'phx_reply', {status: 'ok', response}]));
+        }
+      });
+      socket.onClose(() => channels.delete(socket));
+    });
+  }
+  async function change(table, type, filter) {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      for (const [socket, watches] of channels) {
+        for (const [topic, {join, bindings}] of watches) {
+          const match = bindings.find((binding) => binding.table === table && binding.event === type && binding.filter === filter);
+          if (!match) continue;
+          socket.send(JSON.stringify([join, null, topic, 'postgres_changes', {ids: [match.id], data: {
+            schema: 'public', table, type, columns: [], record: {},
+          }}]));
+          return;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error('Realtime subscription was not joined for ' + table);
+  }
+  await wireRealtime(context);
+  await context.addInitScript(() => {
+    window.NDEFReader = class {
+      async write(payload) { window.writtenCardUrl = payload.records[0].data; }
+    };
+  });
+  const authEvents = [];
+  const serveFixture = async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const body = request.postDataJSON() || {};
+    let data;
+    if (path.startsWith('/auth/v1/')) {
+      authEvents.push({path, body});
+      if (path === '/auth/v1/signup') data = {user: users};
+      else if (path === '/auth/v1/recover' || path === '/auth/v1/resend') data = {};
+      else if (path === '/auth/v1/user') data = {user: users};
+      else if (path === '/auth/v1/token' || path === '/auth/v1/verify') data = authSession;
+      else throw new Error('Unexpected auth request ' + path);
+    } else if (path === '/rest/v1/members') {
+      data = [{id, role: 'nurse', notify_applications: true}];
+    } else if (path === '/rest/v1/profiles') {
+      data = [{id, name: 'Ada Cruz, RN', data: {skills: 'BLS, Triage', years: 3}}];
+    } else if (path === '/rest/v1/cvs') {
+      if (request.method() === 'PATCH') {
+        Object.assign(cv, body);
+        cv.revision += 1;
+      }
+      data = [cv];
+    } else if (path === '/rest/v1/rpc/set_cv_sharing') {
+      cv.visible = body.make_visible;
+      cv.share_contacts = body.include_contacts;
+      data = null;
+    } else if (path === '/rest/v1/rpc/set_nfc_card') {
+      cv.card_id = body.action === 'activate' ? cardId : null;
+      data = cv.card_id;
+    } else if (path === '/rest/v1/rpc/read_shared_cv') {
+      const selected = body.from_card ? cv.card_id : cv.share_id;
+      const {email, phone, ...publicFields} = cv.data;
+      data = cv.visible && selected === body.token ? {
+        template: cv.template, data: cv.share_contacts ? cv.data : publicFields,
+      } : null;
+    } else if (path === '/rest/v1/jobs') {
+      data = [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
+        market: 'Philippines', skills: ['BLS'], min_years: 2}];
+    } else if (path === '/rest/v1/saved_jobs' || path === '/rest/v1/tickets') {
+      data = [];
+    } else if (path === '/rest/v1/notifications') {
+      data = alerts;
+    } else if (path === '/rest/v1/cpd_listings') {
+      data = [{id: shareId, title: 'Patient Safety', provider: 'Teaching Center', kind: 'Webinar', mode: 'Online',
+        units: 2, accreditation: 'QA TEST', fee: 'Free', start_date: days, registration_url: 'https://example.test/registration'}];
+    } else {
+      throw new Error('Unexpected test request ' + request.method() + ' ' + path);
+    }
+    await route.fulfill({json: data});
+  };
+  await context.route(projectUrl + '/**', serveFixture);
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const shown = (locator) => locator.waitFor({state: 'visible', timeout: 12000});
+  const gone = (locator) => locator.waitFor({state: 'hidden', timeout: 12000});
+
+  await page.goto(base);
+  await shown(page.getByRole('heading', {name: /Sync your skills/}));
+  await page.getByRole('link', {name: 'CV Creator', exact: true}).click();
+  await page.getByLabel('Full name and credentials').fill('Ada Cruz, RN');
+  await page.getByLabel('Professional summary').fill('A bilingual nurse with community experience.');
+  await page.getByLabel('Professional email').fill('private@example.test');
+  await page.getByLabel('Template').selectOption('modern');
+  await shown(page.locator('#cv-preview .resume-modern'));
+  const pdfPending = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Download PDF'}).click();
+  const pdf = await pdfPending;
+  assert.equal(pdf.suggestedFilename(), 'Ada-Cruz-RN-CV.pdf');
+  assert.equal((await readFile(await pdf.path())).subarray(0, 5).toString(), '%PDF-');
+
+  await page.getByRole('link', {name: 'Log in to save'}).click();
+  await page.getByLabel('Email address').fill(users.email);
+  await page.getByLabel('Password').fill('fake-password-for-test');
+  await page.getByRole('button', {name: 'Log in'}).click();
+  await page.getByRole('button', {name: 'Save CV', exact: true}).click();
+  await shown(page.getByText('CV saved.', {exact: true}));
+  await page.getByRole('link', {name: 'Share your CV'}).click();
+  await page.getByLabel('Allow anyone with the link to view my CV').check();
+  await page.getByRole('button', {name: 'Save visibility'}).click();
+  await shown(page.getByAltText('QR code for the direct CV link'));
+  await page.getByRole('button', {name: 'Activate card link'}).click();
+  const direct = await page.getByLabel('Shareable URL').inputValue();
+  const card = await page.getByLabel('NFC card URL').inputValue();
+  assert.equal(direct, publicOrigin + '/?cv=' + shareId);
+  assert.equal(card, publicOrigin + '/?card=' + cardId);
+  await page.getByRole('button', {name: 'Write NFC card'}).click();
+  await shown(page.getByText('Card written. Tap it on a compatible phone to open the CV.'));
+  assert.equal(await page.evaluate(() => window.writtenCardUrl), card);
+
+  const visitorContext = await browser.newContext();
+  await wireRealtime(visitorContext);
+  await visitorContext.route(projectUrl + '/**', serveFixture);
+  const visitor = await visitorContext.newPage();
+  visitor.on('pageerror', (error) => errors.push(error.message));
+  await visitor.goto(base + '?cv=' + shareId);
+  await shown(visitor.getByRole('heading', {name: 'Ada Cruz, RN'}));
+  await gone(visitor.getByText('private@example.test'));
+  await page.getByRole('link', {name: 'Edit CV', exact: true}).click();
+  await page.getByLabel('Professional summary').fill('Updated CV for cross-device sharing.');
+  await change('cvs', 'UPDATE', 'id=eq.' + id);
+  await shown(page.getByRole('button', {name: 'Refresh data'}));
+  assert.equal(await page.getByLabel('Professional summary').inputValue(), 'Updated CV for cross-device sharing.');
+  await page.getByRole('button', {name: 'Save CV', exact: true}).click();
+  await shown(page.getByText('CV saved.', {exact: true}));
+  await visitor.evaluate(() => window.dispatchEvent(new Event('online')));
+  await shown(visitor.getByText('Updated CV for cross-device sharing.'));
+  await page.getByRole('link', {name: 'Share your CV'}).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', {name: 'Revoke card link'}).click();
+  await gone(page.getByLabel('NFC card URL'));
+  await visitor.goto(base + '?card=' + cardId);
+  await shown(visitor.getByRole('heading', {name: 'CV unavailable'}));
+  await visitor.goto(base + '?cv=' + shareId);
+  await shown(visitor.getByRole('heading', {name: 'Ada Cruz, RN'}));
+  await page.getByRole('link', {name: 'Find Jobs', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'Staff nurse'}));
+  await page.getByLabel('Location filter').selectOption('International');
+  await shown(page.getByText('No jobs match your search.'));
+  await page.getByRole('link', {name: 'Job recommendations'}).click();
+  await shown(page.getByText(/2 of 2 listed criteria met/));
+  await page.getByRole('link', {name: 'CPD Finder', exact: true}).click();
+  await shown(page.getByRole('link', {name: 'Register with provider'}));
+  await page.getByLabel('Delivery format').selectOption('Hybrid');
+  await shown(page.getByText('No CPD listings match your search.'));
+  await page.getByRole('link', {name: 'Notifications', exact: true}).click();
+  await shown(page.getByText('You’re all caught up.'));
+  alerts.push({id: shareId, message: 'Interview invitation for Staff nurse', created_at: new Date().toISOString(), read: false});
+  await change('notifications', 'INSERT', 'nurse_id=eq.' + id);
+  await shown(page.getByText('Interview invitation for Staff nurse'));
+  await page.setViewportSize({width: 360, height: 780});
+  await page.getByRole('button', {name: 'Menu'}).click();
+  await page.getByRole('link', {name: 'FAQ', exact: true}).click();
+  await page.getByText('Who can I contact if I have questions or concerns?', {exact: true}).click();
+  await shown(page.getByText(/For questions, technical concerns/));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await visitor.goto(base + '#signup?role=employer');
+  assert.equal(await visitor.getByLabel('Account type').inputValue(), 'employer');
+  await visitor.getByLabel('Full name').fill('Test Employer');
+  await visitor.getByLabel('Email address').fill('employer@example.test');
+  await visitor.getByLabel(/Password \(at least/).fill('new-password-for-test');
+  await visitor.getByRole('button', {name: 'Create an account', exact: true}).click();
+  await shown(visitor.getByText(/Check your inbox for the verification email/));
+  assert.equal(authEvents.find((event) => event.path === '/auth/v1/signup').body.data.role, 'employer');
+  await visitor.getByRole('link', {name: 'Resend verification', exact: true}).click();
+  await visitor.getByLabel('Email address').fill(users.email);
+  await visitor.getByRole('button', {name: 'Resend verification email'}).click();
+  await shown(visitor.getByText(/If verification is pending/));
+  await visitor.getByRole('link', {name: 'Back to log in'}).click();
+  await visitor.getByRole('link', {name: 'Forgot password?'}).click();
+  await visitor.getByLabel('Email address').fill(users.email);
+  await visitor.getByRole('button', {name: 'Send reset link'}).click();
+  await shown(visitor.getByText(/you’ll receive a reset email/));
+  await visitor.goto(base + '?token_hash=confirmation-fixture&type=email');
+  await shown(visitor.getByRole('heading', {name: 'Confirm your email'}));
+  assert.ok(!authEvents.some((event) => event.path === '/auth/v1/verify'));
+  await visitor.getByRole('button', {name: 'Confirm your email'}).click();
+  await shown(visitor.getByText('Your email address was verified.'));
+  assert.ok(!visitor.url().includes('token_hash'));
+  await visitor.goto(base + '?token_hash=recovery-fixture&type=recovery');
+  await visitor.getByRole('button', {name: 'Continue to password reset'}).click();
+  await visitor.getByLabel(/Password \(at least/).fill('reset-password-for-test');
+  await visitor.getByRole('button', {name: 'Set a new password'}).click();
+  await shown(visitor.getByText('Password updated.'));
+  assert.ok(authEvents.some((event) => event.path === '/auth/v1/user' && event.body.password === 'reset-password-for-test'));
+  assert.deepEqual(errors, []);
+  console.log('Edge passed live notifications, CV draft protection, anonymous CV refresh, PDF and QR export, simulated NFC writing, and phone navigation with local fixtures.');
+} finally {
+  await browser?.close();
+  await server.close();
+}

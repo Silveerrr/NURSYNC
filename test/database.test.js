@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {test} from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
+
+const ids = Object.fromEntries(['nurse', 'stranger', 'employer', 'otherEmployer', 'admin', 'unconfirmed']
+  .map((user, index) => [user, '20000000-0000-4000-8000-00000000000' + (index + 1)]));
+
+test('NURSYNC migration and cross-role workflows', async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(
+    "create role anon; create role authenticated; create schema auth;" +
+    "create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);" +
+    "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;" +
+    "create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;" +
+    "grant usage on schema auth to anon, authenticated;"
+  );
+  const migration = new URL('../supabase/migrations/202612010001_nursync.sql', import.meta.url);
+  await db.exec(await readFile(migration, 'utf8'));
+  const publication = await readFile(new URL('../supabase/migrations/202612010002_realtime.sql', import.meta.url), 'utf8');
+  await db.exec(publication);
+  await db.exec(publication);
+
+  const who = async (user, amr = []) => {
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
+      [ids[user] ?? '', JSON.stringify({amr})]);
+    await db.exec(user ? 'set role authenticated' : 'set role anon');
+  };
+  const query = (sql, ...args) => db.query(sql, args);
+  const rows = async (sql, ...args) => (await query(sql, ...args)).rows;
+  const one = async (sql, ...args) => (await rows(sql, ...args))[0];
+  const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
+  assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
+    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'jobs', 'members', 'notifications', 'profiles', 'saved_jobs', 'tickets']);
+  for (const [user, id] of Object.entries(ids)) {
+    await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
+      id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
+      user !== 'unconfirmed');
+  }
+  assert.equal((await one('select role from public.members where id=$1', ids.nurse)).role, 'nurse');
+  await query("update public.members set role = 'admin' where id = $1", ids.admin);
+
+  await t.test('CV privacy, stable links, revision checks, and NFC revocation', async () => {
+    await who('unconfirmed');
+    assert.deepEqual(await rows('select * from public.profiles'), []);
+    await who('nurse');
+    const {share_id, revision} = await one('select share_id, revision from public.cvs');
+    assert.equal(revision, 0);
+    await assert.rejects(query('select public.set_cv_sharing(true, false)'), /Save your CV/);
+    await query("update public.cvs set data=$1, template='modern'", JSON.stringify({
+      name: 'Ada Cruz, RN', email: 'personal@example.test', phone: '09123456789', experience: 'Community nursing',
+    }));
+    await assert.rejects(query("update public.cvs set data='{\"private\":\"unexpected field\"}'"), /cv_document_fields/);
+    await who();
+    assert.equal(await share(share_id), null);
+    await assert.rejects(query('select * from public.cvs'), /permission denied/);
+    await who('stranger');
+    assert.deepEqual(await rows('select * from public.cvs where id=$1', ids.nurse), []);
+    await assert.rejects(query('update public.cvs set visible=true'), /permission denied/);
+    await who('nurse');
+    await query('select public.set_cv_sharing(true, false)');
+    const {card_id} = await one("select public.set_nfc_card('activate') as card_id");
+    assert.equal((await one("select public.set_nfc_card('activate') as card_id")).card_id, card_id);
+    assert.notEqual(card_id, share_id);
+    await who();
+    const visible = await share(share_id);
+    assert.deepEqual(visible.data, {name: 'Ada Cruz, RN', experience: 'Community nursing'});
+    assert.equal(visible.template, 'modern');
+    assert.deepEqual(await share(card_id, true), visible);
+    assert.equal(await share(card_id), null);
+    await who('nurse');
+    await query("update public.cvs set data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
+    assert.deepEqual(await rows("update public.cvs set template='classic' where revision=1 returning revision"), []);
+    await query('select public.set_cv_sharing(true, true)');
+    await who();
+    assert.equal((await share(share_id)).data.experience, 'Ward and community nursing');
+    assert.equal((await share(card_id, true)).data.email, 'personal@example.test');
+    await who('nurse');
+    await query("select public.set_nfc_card('revoke')");
+    const newCard = (await one("select public.set_nfc_card('activate') as card_id")).card_id;
+    assert.notEqual(newCard, card_id);
+    await who();
+    assert.equal(await share(card_id, true), null);
+    assert.ok(await share(share_id));
+    assert.ok(await share(newCard, true));
+    await who('nurse');
+    await query('select public.set_cv_sharing(false, false)');
+    await who();
+    assert.equal(await share(share_id), null);
+    assert.equal(await share(newCard, true), null);
+    await who('nurse');
+    await query('select public.set_cv_sharing(true, false)');
+  });
+
+  await t.test('Verified employers post vacancies and administrators approve publication', async () => {
+    const post = (company) => one(
+      "insert into public.jobs (company,title,location,market,work_type,description,qualifications,skills,min_years) " +
+      "values ($1,'Staff nurse','Manila','Philippines','Full-time','Provide patient care','RN and BLS',array['BLS'],2) returning id", company);
+    await who('employer');
+    await query("update public.profiles set data='{\"organization\":\"Teaching Clinic\"}'");
+    await assert.rejects(post('Teaching Clinic'), /row-level security/);
+    await assert.rejects(query("update public.members set employer_status='verified'"), /permission denied/);
+    await assert.rejects(query("select public.manage_member($1,'verified',false)", ids.employer), /Administrator/);
+    await who('otherEmployer');
+    await query("update public.profiles set data='{\"organization\":\"City Clinic\"}'");
+    await who('admin');
+    assert.equal((await rows('select * from public.members')).length, 6);
+    assert.deepEqual(await rows('select * from public.profiles where id=$1', ids.nurse), []);
+    await query("select public.manage_member($1,'verified',false)", ids.employer);
+    await query("select public.manage_member($1,'verified',false)", ids.otherEmployer);
+    await who('employer');
+    await assert.rejects(post('Impersonated Clinic'), /row-level security/);
+    const {id} = await post('Teaching Clinic');
+    await assert.rejects(query("select public.review_job($1,'published','')", id), /unavailable/);
+    await who();
+    assert.deepEqual(await rows('select * from public.jobs'), []);
+    await who('admin');
+    await query("select public.review_job($1,'published','')", id);
+    await who();
+    assert.equal((await one('select id from public.jobs')).id, id);
+  });
+
+  await t.test('Job saves, attached CVs, interviews, and application changes respect ownership', async () => {
+    await who('nurse');
+    const job = (await one('select id from public.jobs')).id;
+    await query('insert into public.saved_jobs (job_id) values ($1)', job);
+    assert.equal((await one('select job_id from public.saved_jobs')).job_id, job);
+    await query('delete from public.saved_jobs where job_id=$1', job);
+    await query('update public.members set notify_applications=false');
+    const application = (await one("select public.submit_application($1,'Application note',true) as id", job)).id;
+    await assert.rejects(query("select public.submit_application($1,'',false)", job), /already exists/);
+    await who('stranger');
+    assert.deepEqual(await rows('select * from public.applications'), []);
+    await who('otherEmployer');
+    assert.deepEqual(await rows('select * from public.applications'), []);
+    await assert.rejects(query("select public.change_application($1,'shortlisted',null,null)", application), /unavailable/);
+    await who('employer');
+    const submitted = await one('select * from public.applications');
+    assert.equal(submitted.candidate_email, 'nurse@example.test');
+    assert.ok(!('email' in submitted.cv.data));
+    assert.equal(submitted.cv.data.experience, 'Ward and community nursing');
+    await query("select public.change_application($1,'shortlisted',null,null)", application);
+    await assert.rejects(query("select public.change_application($1,'interview',now()-interval '1 hour','Room 4')", application), /future interview/);
+    await query("select public.change_application($1,'interview',now()+interval '1 day','Room 4')", application);
+    await query("select public.review_job($1,'closed','')", job);
+    await who();
+    assert.deepEqual(await rows('select * from public.jobs'), []);
+    await who('nurse');
+    assert.equal((await one('select interview_message from public.applications')).interview_message, 'Room 4');
+    const notification = await one('select * from public.notifications');
+    assert.match(notification.message, /Interview invitation/);
+    await query('update public.notifications set read=true where id=$1', notification.id);
+    assert.equal((await one('select read from public.notifications')).read, true);
+    assert.equal((await one('select status from public.jobs')).status, 'closed');
+    await query("select public.change_application($1,'withdrawn',null,null)", application);
+    assert.equal((await one('select status from public.applications')).status, 'withdrawn');
+  });
+
+  await t.test('CPD and support workflows scope unpublished and private records', async () => {
+    const addCourse = () => one(
+      "insert into public.cpd_listings (title,provider,mode,kind,start_date,fee,registration_url) " +
+      "values ('Patient Safety','Training Center','Online','Webinar','2027-01-01','Free','https://example.test/course') returning id");
+    await who('nurse');
+    await assert.rejects(addCourse(), /row-level security/);
+    const {ticket} = await one("select public.open_ticket(null,'Referral request','Referral assistance','Please help me find a referral.') as ticket");
+    await who();
+    assert.deepEqual(await rows('select * from public.cpd_listings'), []);
+    await assert.rejects(query("select public.open_ticket('guest@example.test','Referral request','Referral assistance','Please help me find a referral.')"), /Sign in/);
+    await query("select public.open_ticket('guest+nfctest@example.test','Report a problem','NFC help','The card link needs review.')");
+    await who('admin');
+    const {id} = await addCourse();
+    await assert.rejects(query('update public.cpd_listings set published=true where id=$1', id), /check constraint/);
+    await query("update public.cpd_listings set published=true, units=3, accreditation='TEST-CPD' where id=$1", id);
+    await query("update public.tickets set reply='Please send the vacancy details.',status='in_progress' where id=$1", ticket);
+    assert.equal((await rows('select * from public.tickets')).length, 2);
+    await who('stranger');
+    assert.deepEqual(await rows('select * from public.tickets'), []);
+    await who('nurse');
+    assert.equal((await one('select reply from public.tickets')).reply, 'Please send the vacancy details.');
+    await who();
+    assert.equal(Number((await one('select units from public.cpd_listings')).units), 3);
+  });
+
+  await t.test('Suspension and account deletion remove access to cloud records', async () => {
+    await who('nurse');
+    const {share_id} = await one('select share_id from public.cvs');
+    await who('admin');
+    await query('select public.manage_member($1,null,true)', ids.nurse);
+    await who();
+    assert.equal(await share(share_id), null);
+    await who('admin');
+    await query('select public.manage_member($1,null,false)', ids.nurse);
+    await who('nurse');
+    await assert.rejects(query('select public.delete_my_account()'), /Confirm your password/);
+    await who('nurse', [{method: 'password', timestamp: Math.floor(Date.now() / 1000)}]);
+    await query('select public.delete_my_account()');
+    assert.deepEqual(await rows('select * from public.cvs'), []);
+    await who();
+    assert.equal(await share(share_id), null);
+    await db.exec('reset role');
+    assert.equal((await one('select count(*)::int as count from public.applications')).count, 0);
+    assert.equal((await one('select count(*)::int as count from public.tickets')).count, 1);
+  });
+});

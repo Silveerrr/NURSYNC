@@ -1,0 +1,83 @@
+const pageTables = {
+  home: [],
+  jobs: ['jobs', 'saved_jobs'],
+  job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
+  matching: ['jobs', 'profiles'],
+  cpd: ['cpd_listings'],
+  cv: ['cvs', 'profiles'],
+  nfc: ['cvs'],
+  profile: ['profiles'],
+  settings: ['cvs'],
+  contact: ['tickets'],
+  applications: ['applications', 'jobs'],
+  alerts: ['notifications'],
+  employer: ['jobs', 'applications'],
+  admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
+};
+const publicTables = new Set(['jobs', 'cpd_listings']);
+const nurseTables = new Set(['cvs', 'saved_jobs', 'notifications']);
+const nurseColumns = {saved_jobs: 'nurse_id', applications: 'nurse_id', notifications: 'nurse_id'};
+
+export function pageBindings(page, member) {
+  if (!Object.hasOwn(pageTables, page)) return [];
+  const tables = pageTables[page];
+  if (!member) return tables.filter((table) => publicTables.has(table)).map((table) => ({table}));
+  const administrator = member.role === 'admin' && page === 'admin';
+  if (member.suspended) return [{table: 'members', filter: 'id=eq.' + member.id}];
+  return [...new Set(['members', ...tables])].flatMap((table) => {
+    if (nurseTables.has(table) && member.role !== 'nurse') return [];
+    if (publicTables.has(table) || administrator || (table === 'applications' && member.role === 'employer')) return [{table}];
+    const column = table === 'tickets' ? 'member_id' : nurseColumns[table] ?? 'id';
+    return [{table, filter: column + '=eq.' + member.id}];
+  });
+}
+
+export function liveView(client, refresh, interval) {
+  let channel;
+  let number = 0;
+  let key = '';
+  let timer;
+  let queued;
+  let enabled = false;
+
+  function wake(announced = false) {
+    if (enabled && !document.hidden) refresh(announced);
+  }
+
+  document.addEventListener('visibilitychange', () => wake());
+  window.addEventListener('online', () => wake());
+
+  return {
+    watch(bindings, poll = bindings.length > 0) {
+      const next = poll ? JSON.stringify(bindings) : '';
+      if (key === next) return;
+      key = next;
+      enabled = poll;
+      clearInterval(timer);
+      clearTimeout(queued);
+      if (channel) {
+        void client.removeChannel(channel);
+        channel = null;
+      }
+      if (!poll) return;
+      timer = setInterval(() => wake(), interval);
+      if (!bindings.length) return;
+
+      const watching = client.channel('nursync-view-' + ++number);
+      channel = watching;
+      const receive = () => {
+        if (watching !== channel) return;
+        clearTimeout(queued);
+        queued = setTimeout(() => wake(true), 150);
+      };
+      for (const binding of bindings) {
+        for (const event of ['INSERT', 'UPDATE']) {
+          watching.on('postgres_changes', {schema: 'public', event, ...binding}, receive);
+        }
+      }
+      watching.subscribe((status) => {
+        if (watching === channel && status === 'SUBSCRIBED') wake();
+      });
+    },
+  };
+}

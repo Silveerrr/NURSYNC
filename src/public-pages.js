@@ -1,0 +1,159 @@
+import {config} from './data.js';
+import {faq, guides, prcPrograms} from './content.js';
+import {dateLabel, safeUrl, ticketCategories} from './model.js';
+import {action, badge, checkbox, credentials, emailField, empty, external, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
+
+export function home(member) {
+  const employerLink = member?.role === 'employer' ? 'employer' : 'signup?role=employer';
+  return `<section class="hero">
+    <p class="eyebrow">NURSING CAREERS</p>
+    <h1 tabindex="-1">Sync your skills.<br>Build your future.</h1>
+    <p>Build a nursing CV, share it with a tap, and discover job and training opportunities in one place.</p>
+    <div class="actions">${nav('jobs', 'Find a job', 'light')}${nav(employerLink, 'Hire a nurse', 'ghost')}</div>
+  </section>
+  <div class="feature-grid">
+    ${[
+      ['cv', 'CV Creator', 'Create a professional nursing CV and download it as a PDF.'],
+      ['nfc', 'My NFC Card', 'Give employers one link to your latest CV by QR code or NFC card.'],
+      ['cpd', 'CPD Finder', 'Find training opportunities and review their accreditation details.'],
+    ].map(([route, title, description]) => `<a class="card feature" href="#${route}"><h2>${title}</h2><p>${description}</p></a>`).join('')}
+  </div>${member ? '' : `<section class="card callout"><div><h2>Your nursing career workspace</h2><p>Sign in to keep your profile, saved CV, and applications with you across devices.</p></div>
+  <div class="actions">${nav('signup', 'Sign up')}${nav('login', 'Log in', 'secondary')}</div></section>`}`;
+}
+
+export function accessPage(page, parameters, ready, recovery) {
+  const signup = page === 'signup';
+  const forgot = page === 'forgot';
+  const verify = page === 'verify';
+  const reset = page === 'reset';
+  const next = parameters.get('next') ?? '';
+  const suffix = next ? '?next=' + encodeURIComponent(next) : '';
+  const role = parameters.get('role') === 'employer' ? 'employer' : 'nurse';
+  const title = {signup: 'Create an account', login: 'Log in', forgot: 'Forgot password', verify: 'Resend verification', reset: 'Set a new password'}[page];
+  if (reset && !recovery) {
+    return heading(title) + `<section class="card narrow"><p>Open the password reset email to set a new password.</p>${nav('forgot', 'Request reset link')}</section>`;
+  }
+  return heading(title) + `<section class="card narrow">
+    ${ready ? '' : '<p class="notice">Connect the Supabase project to enable account access.</p>'}
+    <form data-form="${page}" data-next="${html(next)}">
+      ${signup ? `${select('role', 'Account type', [['nurse', 'Nurse'], ['employer', 'Employer']], role)}
+      ${field('name', 'Full name', '', {required: true, max: 150, autocomplete: 'name'})}` : ''}
+      ${reset ? '' : emailField()}
+      ${forgot || verify ? '' : signup || reset ? `${credentials('new-password', 'Password (at least 12 characters)')}`
+        : credentials()}
+      ${signup ? `<p class="muted">By signing up you agree to the <a href="#terms">Terms of Service</a> and acknowledge the <a href="#privacy">Privacy Policy</a>.</p>` : ''}
+      ${submit(forgot ? 'Send reset link' : verify ? 'Resend verification email' : title, !ready)}
+    </form>
+    <div class="link-list">
+      ${page === 'login' ? `<a href="#forgot">Forgot password?</a><a href="#verify">Resend verification</a><a href="#signup${suffix}">Create an account</a>`
+        : `<a href="#login${suffix}">Back to log in</a>`}
+    </div>
+  </section>`;
+}
+
+export function faqPage() {
+  return heading('Frequently asked questions', '', nav('contact', 'Contact us', 'secondary'))
+    + `<section class="card faq">${faq.map(([question, answer], index) => `<details>
+      <summary>${html(question)}</summary><p>${html(answer)}</p>
+      ${index === faq.length - 1 ? `<p><a href="#contact">Contact Us</a>${config.supportEmail ? ` · <a href="mailto:${html(config.supportEmail)}">${html(config.supportEmail)}</a>` : ''}</p>` : ''}
+    </details>`).join('')}</section>`;
+}
+
+export function careerPage() {
+  return heading('Career Hub', 'Practical guidance for applications, interviews, referrals, and your next nursing role.')
+    + `<div class="work-grid">${guides.map(([title, content], index) => `<article class="card"><h2>${html(title)}</h2>
+      <p>${html(content)}</p>${index === 3 ? nav('contact?topic=Referral%20request', 'Request referral assistance') : ''}
+    </article>`).join('')}</div>`;
+}
+
+export function contactPage(member, tickets, parameters, ready) {
+  const topic = parameters.get('topic');
+  return heading('Contact Us', 'Get help with your account, website, NFC card, or employer and recruitment questions.')
+    + `<div class="work-grid"><section class="card">
+      <h2>${topic === 'Report a problem' ? 'Report a problem' : 'Send an inquiry'}</h2>
+      ${!ready ? '<p class="notice">The contact form is available when the cloud project is connected.</p>' : ''}
+      <form data-form="ticket">
+        ${member && !member.suspended ? '' : emailField('', 'Contact email', 'contact_email')}
+        ${select('topic', 'What can we help with?', ticketCategories, ticketCategories.includes(topic) ? topic : 'Account help')}
+        ${field('title', 'Subject', '', {max: 160, required: true})}
+        ${field('details', 'Message', '', {type: 'textarea', max: 4000, required: true})}
+        ${submit('Send to support', !ready)}
+      </form>
+    </section><section class="card"><h2>Support</h2>
+      ${config.supportEmail ? `<p><a href="mailto:${html(config.supportEmail)}">${html(config.supportEmail)}</a></p>` : ''}
+      <div class="link-list"><a href="#faq">Read the FAQ</a><a href="#contact?topic=Report%20a%20problem">Report a problem</a>
+      ${config.social ? external(config.social, 'NURSYNC on social media') : ''}</div>
+      ${member && !member.suspended ? `<h2 class="spaced">Your requests</h2>${tickets.length ? tickets.map((ticket) => `<article class="row">
+        <h3>${html(ticket.subject)}</h3><p>${badge(stateLabel(ticket.status))} · ${dateLabel(ticket.created_at)}</p>
+        ${ticket.reply ? `<p class="prose">${html(ticket.reply)}</p>` : ''}
+      </article>`).join('') : empty('You have no open or past requests.')}` : ''}
+    </section></div>`;
+}
+
+export function legalPage(page) {
+  const privacy = page === 'privacy';
+  const url = privacy ? config.privacy : config.terms;
+  const title = privacy ? 'Privacy Policy' : 'Terms of Service';
+  if (url) return heading(title) + `<section class="card"><p>${external(url, 'Read the ' + title)}</p></section>`;
+  return heading(title) + `<article class="card legal">
+    <p class="notice">Draft for the NURSYNC team’s review.</p>
+    ${privacy ? `<h2>Information you provide</h2><p>NURSYNC uses account and career information to operate the profile, CV, applications, and support services.
+      Account holders can edit their information and manage CV visibility from Settings.</p>
+      <h2>Sharing</h2><p>Anyone with an enabled CV link can see the information shown in the shared preview. Employers can view applications to their own vacancies.
+      Applying shares your verified email and any CV copy you choose to attach. A saved application retains that copy.</p>
+      <h2>Your choices</h2><p>You can disable public CV access, revoke a card link, withdraw an active application, or delete your account.
+      Contact NURSYNC for assistance with access, correction, or erasure requests.</p>`
+      : `<h2>Using NURSYNC</h2><p>Use accurate information and share only content you have permission to distribute. Employers are responsible for accurate postings and for handling applicant information appropriately.</p>
+      <h2>Jobs and CPD</h2><p>Employers decide on hiring. Confirm a program’s CPD accreditation in PRC CPDAS and its registration requirements with the provider.</p>`}
+    <a href="#contact">Contact NURSYNC</a>
+  </article>`;
+}
+
+export function cpdList(list) {
+  return list.length ? list.map((course) => `<article class="card listing">
+    <div><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
+      <div class="chips">${badge(course.kind)}${badge(course.mode)}${badge(course.units + ' CPD units')}</div>
+      <p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>
+    </div><div>${safeUrl(course.registration_url) ? external(safeUrl(course.registration_url), 'Register with provider') : ''}</div>
+  </article>`).join('') : empty('No CPD listings match your search.');
+}
+
+export function cpdPage(list, ready) {
+  return heading('CPD Finder', 'Search nursing seminars, webinars, and training programs.')
+    + `<section class="card"><p>Verify program accreditation and approved units in ${external(prcPrograms, 'PRC CPDAS')} before registering with a provider.</p>
+      ${ready ? `<form class="filters" data-filter="cpd">${field('search', 'Search by title or provider', '', {type: 'search'})}
+        ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid'])}</form>` : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
+    </section><div id="cpd-results">${ready ? cpdList(list) : ''}</div>`;
+}
+
+export function alertsPage(notifications) {
+  return heading('Notifications') + (notifications.length ? notifications.map((entry) => `<section class="card listing">
+    <div><p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p><p class="muted">${dateLabel(entry.created_at, true)}</p></div>
+    <div class="actions">${nav('applications', 'View applications', 'outline')}
+    ${entry.read ? '' : action('read-alert', 'Mark as read', entry.id)}</div>
+  </section>`).join('') : empty('You’re all caught up.'));
+}
+
+export function settingsPage(member, user, cv) {
+  return heading('Account Settings', 'Manage your personal details, password, notifications, and CV privacy.')
+    + `<div class="work-grid">
+    ${member.suspended ? '<p class="notice public-preview">This account is suspended. Contact support for account assistance.</p>' : `
+    <section class="card"><h2>Personal information</h2><p>Signed in as ${html(user.email)}</p>
+      ${nav('profile', 'Edit profile details', 'secondary')}
+      ${member.role === 'nurse' ? `<h2 class="spaced">Notifications</h2><form data-form="preferences">
+        ${checkbox('notify', 'Show in-app updates for application status changes', member.notify_applications)}
+        <p class="muted">Interview invitations always appear in your notifications.</p>${submit('Save preferences')}
+      </form>` : ''}</section>
+    <section class="card"><h2>Change password</h2><form data-form="password">
+      ${field('current', 'Current password', '', {type: 'password', max: 128, required: true, autocomplete: 'current-password'})}
+      ${credentials('new-password', 'New password (at least 12 characters)')}${submit('Change password')}
+    </form></section>
+    ${cv ? `<section class="card"><h2>CV and NFC privacy</h2><p>CV visibility ${badge(cv.visible ? 'Anyone with the link' : 'Private')}</p>
+      <p>NFC card ${badge(cv.card_id ? 'Linked' : 'No active link')}</p>${nav('nfc', 'Manage sharing and card', 'secondary')}</section>` : ''}`}
+    <section class="card"><h2>Privacy and terms</h2><div class="link-list"><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Service</a>
+      <a href="#contact?topic=Privacy">Contact support about privacy</a></div></section>
+    ${member.role !== 'admin' ? `<section class="card"><h2>Delete account</h2><p>Deleting your account permanently removes your profile, CV and its links, and your account’s applications or job listings.</p>
+    <form data-form="delete-account">${credentials()}${checkbox('confirm', 'I understand and want to delete my account', false)}
+      <button class="button danger" type="submit">Delete account</button></form></section>` : ''}
+    </div>`;
+}

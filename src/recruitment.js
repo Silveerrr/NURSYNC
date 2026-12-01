@@ -1,0 +1,166 @@
+import {applicationStatuses, dateLabel, nextApplicationStatuses} from './model.js';
+import {cvDocument} from './resume.js';
+import {action, badge, checkbox, empty, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
+
+const markets = ['Philippines', 'International'];
+const workTypes = ['Full-time', 'Part-time', 'Contract'];
+const vacancyDetails = (job) => `<p class="muted">${html(job.company)} · ${html(job.location)} · ${html(job.work_type)}${job.salary ? ' · ' + html(job.salary) : ''}</p>`;
+const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
+const interview = (item) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
+  <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p></div>` : '';
+
+export function jobCards(jobs, saved) {
+  return jobs.length ? jobs.map((job) => vacancyCard(job, saved.includes(job.id))).join('') : empty('No jobs match your search.');
+}
+
+function vacancyCard(job, saved, match) {
+  return `<article class="card listing"><div><h2>${html(job.title)}</h2>${vacancyDetails(job)}
+    ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
+    ${match ? `<p>${match.met} of ${match.total} listed criteria met${match.matched.length ? ' · ' + match.matched.map(html).join(', ') : ''}
+      ${job.min_years && match.meetsYears ? ' · Experience requirement met' : ''}</p>` : ''}
+    ${saved ? badge('Saved') : ''}</div>
+    <div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>
+  </article>`;
+}
+
+export function jobsPage(jobs, saved, nurse, ready) {
+  return heading('Find Jobs', 'Search nursing vacancies and review their requirements before applying.',
+    nurse ? nav('matching', 'Job recommendations', 'secondary') : '')
+    + (ready ? `<section class="card"><form class="filters" data-filter="jobs">
+      ${field('search', 'Search role, employer, skill, or location', '', {type: 'search'})}
+      ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
+      ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
+    </form></section><div id="job-results">${jobCards(jobs, saved)}</div>`
+    : '<p class="notice">Live job listings require a connected cloud project.</p>');
+}
+
+export function jobPage(job, member, application, cv, saved) {
+  if (!job) return heading('Job unavailable') + `<section class="card">${empty('This vacancy may have closed or been removed.')}${nav('jobs', 'Browse jobs')}</section>`;
+  const published = job.status === 'published';
+  const nurse = member?.role === 'nurse' && !member.suspended;
+  return heading(html(job.title), '', nav('jobs', 'All jobs', 'secondary'))
+    + `<div class="work-grid"><article class="card">${vacancyDetails(job)}${badge(stateLabel(job.status))}
+      <h2 class="spaced">Job description</h2><p class="prose">${html(job.description)}</p>
+      <h2>Qualifications</h2><p class="prose">${html(job.qualifications)}</p>
+      ${job.min_years ? `<p>Minimum experience: ${job.min_years} years</p>` : ''}
+      ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
+    </article><section class="card"><h2>Application</h2>
+      ${application ? `<p>${badge(applicationStatuses[application.status])}</p>${interview(application)}${nav('applications', 'My applications', 'secondary')}`
+        : !published ? empty('This vacancy is closed to new applications.')
+        : nurse ? `<form data-form="apply" data-id="${job.id}">
+          <p>Your name and verified account email will be shared with this employer.</p>
+          ${field('cover_note', 'Message to the employer (optional)', '', {type: 'textarea', max: 4000})}
+          ${cv?.data.name ? checkbox('attach_cv', 'Attach a copy of my saved CV', false) : '<p class="muted">Save a CV to add it to your application.</p>'}
+          ${submit('Submit application')}
+        </form>` : member ? empty('Applications are available to active nurse accounts.') : nav('login?next=' + encodeURIComponent(vacancyLink(job.id)), 'Log in to apply')}
+      ${nurse && published ? `<div class="spaced">${action('save-job', saved ? 'Remove saved job' : 'Save job', job.id)}</div>` : ''}
+    </section></div>`;
+}
+
+export function matchesPage(matches) {
+  return heading('Job Recommendations', 'Compare the skills and years of experience in your nurse profile with employer requirements.',
+    nav('profile', 'Update qualifications', 'secondary'))
+    + (matches.length ? matches.map((match) => vacancyCard(match.job, false, match)).join('')
+      : empty('No current jobs match the skills or experience in your profile.'));
+}
+
+export function applicationsPage(applications) {
+  return heading('Applications', 'Track your applications and open interview invitations here.')
+    + (applications.length ? applications.map((item) => `<section class="card">
+      <div class="listing"><div><h2>${html(item.jobs?.title ?? 'Vacancy')}</h2><p>${html(item.jobs?.company)} · Sent ${dateLabel(item.created_at)}</p></div>
+      <div>${badge(applicationStatuses[item.status])}</div></div>
+      ${interview(item)}
+      <div class="actions">${nav(vacancyLink(item.job_id), 'View vacancy', 'outline')}
+        ${nextApplicationStatuses[item.status] ? action('withdraw', 'Withdraw application', item.id, 'danger') : ''}</div>
+    </section>`).join('') : empty('You have no submitted applications.'));
+}
+
+const commonFields = [
+  ['phone', 'Phone number', {type: 'tel', max: 60}],
+  ['contact_email', 'Professional email', {type: 'email', max: 254}],
+  ['location', 'City or region', {max: 150}],
+];
+const professionalFields = [
+  ['headline', 'Professional headline', {max: 150}],
+  ['summary', 'Professional summary', {type: 'textarea', max: 1200}],
+  ['education', 'Educational background', {type: 'textarea', max: 1800}],
+  ['qualifications', 'Nursing qualifications', {type: 'textarea', max: 1500}],
+  ['experience', 'Clinical and work experience', {type: 'textarea', max: 4000}],
+  ['years', 'Years of nursing experience', {type: 'number', min: 0, upper: 80, step: '0.1'}],
+  ['skills', 'Skills (separate with commas or new lines)', {type: 'textarea', max: 1500}],
+  ['certifications', 'Certifications and training', {type: 'textarea', max: 1800}],
+];
+const employerFields = [
+  ['organization', 'Organization name', {max: 160, required: true}],
+  ['website', 'Organization website (HTTPS)', {type: 'url', max: 500}],
+  ['description', 'About your organization', {type: 'textarea', max: 4000}],
+];
+
+export function profilePage(profile, member, email) {
+  const employer = member.role === 'employer';
+  const fields = [...(employer ? employerFields : member.role === 'nurse' ? professionalFields : []), ...commonFields];
+  return heading(employer ? 'Employer Profile' : 'My Profile', employer
+    ? 'Provide your organization details for verification.' : 'Update your contact information and career details.')
+    + `<div class="work-grid"><section class="card"><form data-form="profile">
+      ${field('name', employer ? 'Contact person' : 'Full name', profile.name, {required: true, max: 150, autocomplete: 'name'})}
+      ${employer || member.role === 'admin' ? '' : `<label class="field"><span>Profile picture</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="muted">Upload a JPEG, PNG, or WebP photo up to 10 MB. It appears on your private profile.</p>
+      ${profile.photo ? checkbox('remove_photo', 'Remove profile picture', false) : ''}`}
+      ${fields.map(([name, label, options]) => field(name, label, profile.data[name], options)).join('')}
+      ${submit('Save profile')}
+    </form></section><aside class="card profile-summary">
+      ${profile.photo ? `<img src="${html(profile.photo)}" width="100" height="100" class="profile-photo" alt="">`
+        : `<span class="profile-placeholder" aria-hidden="true">${html(profile.name.trim().slice(0, 1).toUpperCase() || 'N')}</span>`}
+      <h2>${html(profile.name || 'Your profile')}</h2><p>${html(email)}</p>
+      ${employer ? `<p>Employer verification ${badge(stateLabel(member.employer_status))}</p>
+        ${member.verified_organization ? `<p>Verified organization ${html(member.verified_organization)}</p>` : ''}
+        <p>Contact support if your approved organization name needs to change.</p>${nav('employer', 'Employer dashboard', 'secondary')}`
+        : member.role === 'nurse' ? nav('cv', 'Open CV Creator', 'secondary') : ''}
+    </aside></div>`;
+}
+
+export function employerPage(member, jobs, applications) {
+  const verified = member.employer_status === 'verified';
+  return heading('Employer Dashboard', 'Post vacancies and manage your applicants.', nav('profile', 'Employer profile', 'secondary'))
+    + `<div class="work-grid">
+      <section class="card"><h2>Post a vacancy</h2>
+      ${verified ? `<p>Posting for ${html(member.verified_organization)}. Vacancies go to NURSYNC for review.</p>
+        <form data-form="post-job">
+        ${field('title', 'Job title', '', {max: 160, required: true})}
+        ${field('location', 'City, province, or country', '', {max: 160, required: true})}
+        ${select('market', 'Job location', markets)}${select('work_type', 'Employment type', workTypes)}
+        ${field('description', 'Job description', '', {type: 'textarea', max: 8000, required: true})}
+        ${field('qualifications', 'Required qualifications', '', {type: 'textarea', max: 5000, required: true})}
+        ${field('skills', 'Required skills (comma separated)', '', {max: 1000})}
+        ${field('min_years', 'Minimum years of experience', '0', {type: 'number', min: 0, upper: 80, step: 1, required: true})}
+        ${field('salary', 'Compensation (optional)', '', {max: 150})}${submit('Submit vacancy for review')}
+        </form>` : `<p>Verification status ${badge(stateLabel(member.employer_status))}</p>
+          <p>Complete your employer profile so the NURSYNC team can review your organization.</p>${nav('profile', 'Complete employer profile')}`}
+      </section>
+      <section class="card"><h2>Your vacancies</h2>
+      ${jobs.length ? jobs.map((job) => `<article class="row"><h3>${html(job.title)}</h3>${vacancyDetails(job)}
+        <p>${badge(stateLabel(job.status))}</p>${job.review_note ? `<p class="prose">${html(job.review_note)}</p>` : ''}
+        <div class="actions">${nav(vacancyLink(job.id), 'View vacancy', 'outline')}
+        ${['pending', 'published'].includes(job.status) ? action('close-job', 'Close vacancy', job.id, 'danger') : ''}</div></article>`).join('')
+        : empty('Vacancies you submit will appear here.')}</section>
+    </div><section class="card"><h2>Applicant pipeline</h2>
+      ${applications.length ? applications.map(applicantCard).join('') : empty('Applications to your vacancies will appear here.')}
+    </section>`;
+}
+
+function applicantCard(item) {
+  const next = nextApplicationStatuses[item.status];
+  return `<details class="row applicant"><summary><strong>${html(item.candidate)}</strong> · ${html(item.jobs?.title)} · ${html(applicationStatuses[item.status])}</summary>
+    <p>Applied ${dateLabel(item.created_at)} · <a href="mailto:${encodeURIComponent(item.candidate_email)}">${html(item.candidate_email)}</a></p>
+    ${item.note ? `<p class="prose">${html(item.note)}</p>` : ''}
+    ${item.cv ? `<details><summary>View attached CV</summary>${cvDocument(item.cv)}</details>` : '<p>No CV attached.</p>'}
+    ${interview(item)}
+    ${next ? `<form data-form="application-status" data-id="${item.id}">
+      ${select('next_status', 'Update application status', next.map((status) => [status, status === 'interview' ? 'Send interview invitation' : applicationStatuses[status]]))}
+      <div data-interview hidden>
+        ${field('meeting_at', 'Interview date and time (Manila time)', '', {type: 'datetime-local'})}
+        ${field('meeting_message', 'Interview location or link and instructions', '', {type: 'textarea', max: 2000})}
+      </div>${submit('Save status')}
+    </form>` : ''}
+  </details>`;
+}

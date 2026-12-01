@@ -1,1 +1,119 @@
 # NURSYNC
+
+NURSYNC is a nursing career platform with a CV creator, live CV sharing by direct link, QR code and NFC, and separate nurse, employer, and administrator workspaces. The updated MVP carries over the original teal branding and “Sync Your Skills. Build Your Future.” tagline.
+
+## Run locally
+
+Use a supported Node.js LTS version that meets Vite's Node requirements. On Windows, run these commands in the NURSYNC workspace and open the URL Vite prints.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
+
+The home page, career guides, FAQ, and CV editor, preview, templates, and PDF export work before cloud setup. The guest CV draft is held in the app during the current visit. Sign in as a nurse on a connected deployment to persist it.
+
+## Feature verification
+
+All 14 feature groups are feasible. The table identifies what is in this workspace and what a live deployment needs. The app has no live Supabase project yet.
+
+| Feature | Implemented in this MVP | Live dependencies and checks |
+| --- | --- | --- |
+| 1. Home | NURSYNC wordmark and tagline, introduction, tool links, Log In, Sign Up, Find a Job, and Hire a Nurse. | Verify desktop and mobile navigation after deployment. |
+| 2. Registration and login | Nurse and employer registration, password login, resend verification, email confirmation, and forgotten-password reset. | Configure Supabase Auth and email delivery. Test both roles and reset links with real inboxes. Admin roles are granted by the database owner. |
+| 3. Nurse profile | Name, contact info, private profile picture upload and removal, education, nursing qualifications, skills, years of experience, clinical and work history, certifications and training. | Check saved data and photo in two independent sessions. Photos are resized and stored with the private profile. |
+| 4. CV Creator | Editable fields, fill from profile, Clinical, Classic and Modern templates, live preview, PDF download, and a unique direct link that stays stable on save. A revision check guards against overwriting a newer CV from another session. | Test link updates across two devices on the hosted app. |
+| 5. NFC digital CV | Copy the direct URL, generate and download its QR code, preview the public CV, toggle public access or contact fields, provision and revoke a separate NFC card URL, and write a URL record through supported browsers. The copied URL works with a separate NFC writer. | Use a stable, publicly reachable HTTPS address. Test with a writable NDEF tag and compatible phones. |
+| 6. Job opportunities | Browse published nursing jobs, search and filter by market, view descriptions and qualifications, save and unsave vacancies, and apply. | A verified employer must post a vacancy and an administrator must publish it. |
+| 7. Matching and applications | Recommendations compare listed skills and years of experience. Nurses submit applications, optionally attach a saved CV copy, track status, withdraw active applications, and receive in-app interview invitations and status notifications. | Run the nurse and employer flow with separate verified accounts. |
+| 8. CPD Unit Finder | Browse and filter seminars, webinars, and training. Listings show approved units, accreditation reference, date, fee, and an HTTPS registration link. | An admin checks the source and publishes verified listings. Verify against [PRC CPDAS](https://cpdas.prc.gov.ph/public/index.aspx/main-page.aspx). |
+| 9. Employer dashboard | Employer profile, verified-organization vacancy posting, applicant and CV review, review status, shortlisting, hiring decisions, and interview invitations. | An administrator verifies employer accounts. Check that a second employer cannot see the first employer's applicants. |
+| 10. Career development | Nursing career tips, CV and interview guides, career advancement guidance, and referral assistance requests in the support queue. | NURSYNC staff handle and follow up on referral requests. |
+| 11. FAQ | All 14 requested questions, including how to reach support, update a CV, and revoke a lost NFC card. | The support email appears when the team supplies the official address. |
+| 12. Contact and help | Inquiry form for technical, NFC, employer, and recruitment issues, FAQ access, problem reports, configurable support email and social link, and in-app replies for signed-in users. Guests can submit an inquiry. | Set the official email and social link once available. Guest replies are sent by support through the email link in the queue. |
+| 13. Account settings and privacy | Profile edits, password changes, CV visibility and card controls, in-app notification preferences, privacy and terms pages, and password-confirmed account deletion. | Publish team-approved privacy and terms URLs. Test deletion using disposable accounts and confirm that old CV and NFC links stop opening. |
+| 14. Admin dashboard | Nurse and employer account suspension, employer verification, vacancy moderation, CPD add/edit/publish/remove, support replies, and a queue for reports and complaints. | Grant an administrator role to a named, verified team account and test the dashboard using that account. |
+
+## Overall app flow
+
+```mermaid
+flowchart TD
+    Home["Home"] --> Browse["Browse jobs, CPD, career guides, FAQ and help"]
+    Home --> Signup["Register as a nurse or employer"]
+    Signup --> Verify["Confirm email and sign in"]
+    Verify --> Nurse["Nurse profile"]
+    Verify --> Employer["Employer profile"]
+    Nurse --> CV["Create, preview, save and download CV"]
+    CV --> Sharing["Enable sharing and choose which contact fields to show"]
+    Sharing --> Direct["Copy stable direct link or download its QR"]
+    Sharing --> NFC["Activate card link and write it to a card"]
+    Direct --> Public["Employer opens latest saved public CV"]
+    NFC --> Public
+    Nurse --> Apply["Browse or match jobs, save or apply"]
+    Employer --> Check["Administrator verifies organization"]
+    Check --> Vacancy["Employer submits job and administrator publishes it"]
+    Vacancy --> Apply
+    Apply --> Review["Employer reviews applicant and attached CV"]
+    Review --> Interview["Shortlist or invite to interview"]
+    Interview --> Tracking["Nurse views status and in-app invitation"]
+    Browse --> Support["Send inquiry or report"]
+    Support --> Admin["Administrator reviews and replies"]
+    Admin --> CPD["Maintain CPD catalog"]
+```
+
+Supabase Auth verifies account email and issues the application session. Hosted PostgreSQL stores accounts, profiles and photos, CVs, vacancies, saved jobs, applications, invitations, CPD records, and support tickets. Row-level security enforces ownership and role access. Anonymous CV readers can fetch only the fields approved for sharing when they supply a valid link.
+
+The direct CV link and NFC card link use different random identifiers. Both read the latest saved CV. A nurse can turn off sharing to pause both links or revoke the card link alone. The QR code encodes the direct link. An application can contain a separate CV copy that stays as submitted. A phone that can write NDEF URLs can program the card in the browser or through an NFC writer. [Chrome Web NFC documentation](https://developer.chrome.com/docs/capabilities/nfc)
+
+### Live data on phones
+
+An online save writes directly to Supabase. The next device reads the current cloud record when it opens the relevant screen. Supabase Realtime also refreshes open workspace views when eligible records change, including new interview invitations and application statuses. Open workspace views recheck periodically and when the app returns to the foreground or reconnects. If a form has unsaved edits, the app offers to refresh it so the edits can be saved or explicitly discarded. Public CV links read through the token-restricted endpoint every 10 seconds while visible, and again when the phone returns to the page or reconnects. A nurse can use the same account from a phone and a computer. [Supabase Realtime](https://supabase.com/docs/guides/realtime/postgres-changes)
+
+## Action plan
+
+1. **Connect the team's cloud project.** Create one team-owned Supabase project. In its SQL Editor, apply the [database migration](supabase/migrations/202612010001_nursync.sql) and then the [Realtime migration](supabase/migrations/202612010002_realtime.sql) before registering accounts. [Supabase RLS documentation](https://supabase.com/docs/guides/database/postgres/row-level-security)
+2. **Configure account email.** In Supabase Authentication, enable email confirmation, set the Site URL to the public NURSYNC address, and allow the exact local and hosted app URLs used for testing. Configure custom SMTP for public signups and password resets. [Supabase redirect settings](https://supabase.com/docs/guides/auth/redirect-urls), [Supabase SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
+3. **Deploy the website on Vercel.** Import `Silveerrr/NURSYNC` from GitHub as a new Vercel project using the `main` branch. The repo specifies Vite, `npm run build`, and the `dist` output directory. Add the Supabase URL and publishable key to Vercel's Production environment variables before building. Set `VITE_PUBLIC_ORIGIN` to the permanent public production URL and redeploy if you set it after the first build. Use that same URL for Supabase Auth redirects and NFC cards. Test the production URL in a signed-out phone browser before writing any cards. [Vercel Git integration](https://vercel.com/docs/git), [Vercel environment variables](https://vercel.com/docs/environment-variables)
+4. **Verify the priority demo.** Save a CV, download the PDF and QR, open the direct link on a signed-out phone, and edit the CV from another signed-in session. Confirm the first link shows the update. Write the card URL to a tag, tap both a compatible Android phone and an iPhone where available, then revoke that card URL and retest the direct link.
+5. **Run the hiring and support pilot.** Create a test nurse, employer, and verified admin. Verify the employer, publish a vacancy, save and apply as the nurse, review and shortlist as the employer, and send an interview invitation. Submit and resolve an inquiry. Publish a verified CPD program and test its provider registration link.
+6. **Prepare the launch content.** Add the official support email and social link when the team supplies them. Have the team approve its Privacy Policy and Terms of Service, including how it handles applicant data, retention, and account deletion. Publish genuine job and CPD listings and assign responsibility for reviewing employers, reports, and referrals. [National Privacy Commission](https://privacy.gov.ph/data-privacy-act/)
+
+### Cloud and Vercel configuration
+
+For local development, copy `.env.example` to `.env.local`. On Vercel, use the project’s Settings → Environment Variables. Vite includes `VITE_` values in the browser bundle. The Supabase publishable key is designed for browser use.
+
+| Variable | Value |
+| --- | --- |
+| `VITE_SUPABASE_URL` | The team's HTTPS Supabase project URL. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase browser key beginning with `sb_publishable_`. Keep service credentials in Supabase or the relevant backend service. |
+| `VITE_PUBLIC_ORIGIN` | The public HTTPS origin for CV URLs. If omitted, the app uses its current origin. |
+| `VITE_SUPPORT_EMAIL` | The team's official support email when ready. Used in the FAQ and Contact Us. |
+| `VITE_SOCIAL_URL` | The team's official HTTPS social profile. |
+| `VITE_PRIVACY_URL`, `VITE_TERMS_URL` | HTTPS URLs for the approved policies. Until supplied, the built-in pages identify their text as drafts. |
+
+Use the following link targets for the Supabase Confirm signup and Reset password templates. The app displays a confirmation button before redeeming the link and accepts a valid link on another browser or device. [Supabase email template variables](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+```html
+<!-- Confirm signup -->
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Verify your NURSYNC email</a>
+<!-- Reset password -->
+<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery">Reset your NURSYNC password</a>
+```
+
+To create the first administrator, have the team member register as a nurse and verify their email. The database owner can run the following statement with that account's ID from Supabase Authentication. Use a dedicated team account.
+
+```sql
+update public.members
+set role = 'admin'
+where id = 'REPLACE-WITH-THE-VERIFIED-AUTH-USER-UUID' and role = 'nurse';
+```
+
+## Local verification
+
+```powershell
+npm.cmd test
+npm.cmd run test:browser
+npm.cmd run build
+```
+
+The database test loads both migrations into embedded Postgres and checks ownership, permission grants, CV and card revocation, employer verification, applications, interview notifications, CPD, support, account deletion, and the Realtime publication. The browser check uses installed Edge or Chromium and local API fixtures. Set `NURSYNC_BROWSER_PATH` if the browser is in a custom location. Auth email delivery, the hosted Supabase endpoints and live replication, and a physical NFC tap require the live pilot.

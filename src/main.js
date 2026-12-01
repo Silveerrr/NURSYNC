@@ -1,0 +1,759 @@
+import './style.css';
+import {adminPage} from './admin.js';
+import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
+import {liveView, pageBindings} from './live.js';
+import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
+import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
+import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, matchesPage, profilePage} from './recruitment.js';
+import {cvDocument, cvPage, downloadCV, nfcPage, readCV, renderQR} from './resume.js';
+import {empty, gate, heading, html, nav, submit, values} from './ui.js';
+
+const root = document.getElementById('app');
+const status = document.getElementById('status');
+const appPath = location.pathname;
+const cloudReady = Boolean(cloud);
+const currentUrl = new URL(location.href);
+const hasShare = currentUrl.searchParams.has('cv') || currentUrl.searchParams.has('card');
+const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'confirm-email']);
+const routes = new Set([
+  'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
+  'privacy', 'terms', 'profile', 'settings', 'matching', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
+]);
+const primary = [
+  ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
+  ['cpd', 'CPD Finder'], ['career', 'Career Hub'], ['faq', 'FAQ'], ['contact', 'Contact Us'],
+];
+
+const state = {
+  session: null,
+  member: null,
+  draft: null,
+  recovery: false,
+  renderId: 0,
+  jobs: [],
+  cpd: [],
+  saved: [],
+  cv: null,
+  profile: null,
+  cardWriting: null,
+  authBusy: false,
+  edited: false,
+  pending: 0,
+  rendering: false,
+  refreshQueued: false,
+  view: null,
+};
+let toastTimer;
+const workspaceLive = cloud && !hasShare ? liveView(cloud, requestRefresh, 30000) : null;
+
+function notify(message, failure = false) {
+  clearTimeout(toastTimer);
+  status.textContent = message;
+  status.classList.toggle('failure', failure);
+  toastTimer = setTimeout(() => { status.textContent = ''; }, failure ? 9000 : 5500);
+}
+
+function route() {
+  const [name, query] = location.hash.slice(1).split('?');
+  return [routes.has(name) ? name : 'home', new URLSearchParams(query)];
+}
+
+function go(page) {
+  const candidate = page.split('?')[0];
+  const target = routes.has(candidate) ? page : 'home';
+  if (location.hash === '#' + target) void render();
+  else location.hash = target;
+}
+
+function escapePage(page, resultId) {
+  if (resultId !== state.renderId || route()[0] !== page) return false;
+  return true;
+}
+
+function workspaceLinks(member) {
+  const role = member?.role;
+  if (!role) return [];
+  return [
+    ...(member.suspended ? [] : [
+      ...(role === 'nurse' ? [['applications', 'Applications'], ['alerts', 'Notifications']] : []),
+      ...(role === 'employer' ? [['employer', 'Employer Dashboard']] : []),
+      ...(role === 'admin' ? [['admin', 'Admin Dashboard']] : []),
+      ['profile', 'My Profile'],
+    ]),
+    ['settings', 'Settings'],
+  ];
+}
+
+const brand = `<a class="brand" href="#home" aria-label="NURSYNC home"><span class="brand-mark" aria-hidden="true">N</span><span>NUR<span>SYNC</span></span></a>`;
+
+function navigation(links, page) {
+  return links.map(([id, label]) => `<a href="#${id}"${page === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+}
+
+function shell(page, content) {
+  const personal = workspaceLinks(state.member);
+  const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
+    : `${nav('login', 'Log in', 'outline')}${nav('signup', 'Sign up')}`;
+  root.innerHTML = `<div class="app-shell">
+    <aside class="sidebar">${brand}
+      <nav aria-label="Main navigation">${navigation(primary, page)}</nav>
+      ${personal.length ? `<nav class="workspace-nav" aria-label="Account navigation">${navigation(personal, page)}</nav>` : ''}
+      <div class="sidebar-footer">Sync Your Skills.<br>Build Your Future.</div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><div class="mobile-brand">${brand}</div>
+        <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
+        <div class="actions top-actions">${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>
+      </header>
+      <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation([...primary, ...personal], page)}</nav>
+      <main id="main" class="content" tabindex="-1">
+        <div id="live-update" class="notice live-update" hidden>
+          <span role="status">Updated records are available.</span>
+          <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>
+        </div>
+        ${content}
+      </main>
+      <footer><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Service</a><a href="#contact">Contact Us</a></footer>
+    </div>
+  </div>`;
+}
+
+function shareLinks(cv) {
+  return {
+    direct: browserUrl(config.publicOrigin, appPath, 'cv', cv.share_id),
+    card: cv.card_id ? browserUrl(config.publicOrigin, appPath, 'card', cv.card_id) : '',
+  };
+}
+
+function writeSupported(url) {
+  return isSecureContext && 'NDEFReader' in window && Boolean(safeUrl(url));
+}
+
+async function initializeShared() {
+  const fromCard = currentUrl.searchParams.has('card');
+  const token = currentUrl.searchParams.get(fromCard ? 'card' : 'cv');
+  const robots = document.createElement('meta');
+  robots.name = 'robots';
+  robots.content = 'noindex, nofollow, noarchive';
+  document.head.append(robots);
+  root.innerHTML = '<main id="main" class="shared-page" aria-busy="true">Loading CV…</main>';
+  let refreshing = false;
+  let shown;
+  async function refreshShared() {
+    if (refreshing) return;
+    refreshing = true;
+    let cv;
+    let issue = '';
+    try {
+      if (!cloudReady) issue = 'This deployment needs a connected cloud project to open CV links.';
+      else if (isToken(token)) cv = await rpc('read_shared_cv', {token, from_card: fromCard});
+    } catch {
+      issue = 'The CV service is temporarily unavailable. The page will check again.';
+    } finally {
+      refreshing = false;
+    }
+    const content = cv ? cvDocument(cv) : heading('CV unavailable', html(issue || 'This CV is private, or this link has been revoked.'));
+    if (content === shown) return;
+    shown = content;
+    document.title = cv ? `${cv.data.name} · NURSYNC CV` : 'CV unavailable · NURSYNC';
+    root.innerHTML = `<main id="main" class="shared-page">
+      <a class="brand" href="${html(appPath)}"><span class="brand-mark" aria-hidden="true">N</span><span>NUR<span>SYNC</span></span></a>
+      ${content}
+    </main>`;
+  }
+  await refreshShared();
+  if (cloudReady && isToken(token)) liveView(cloud, () => void refreshShared(), 10000).watch([], true);
+}
+
+function my(tableName, key = 'id', columns = '*') {
+  return result(table(tableName).select(columns).eq(key, state.session.user.id).maybeSingle());
+}
+
+const jobsQuery = () => result(table('jobs').select('*').eq('status', 'published').order('created_at', {ascending: false}));
+const savedQuery = () => result(table('saved_jobs').select('job_id'));
+const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
+const ownCV = () => my('cvs');
+
+async function getPage(page, params, renderId) {
+  const member = state.member;
+  const allowed = (role) => member && !member.suspended && (!role || member.role === role);
+  const accountGate = (title, role) => member
+    ? heading(title) + empty(member.suspended ? 'Contact support for help accessing your account.' : `This page requires a ${role} account.`)
+    : gate(title, `Log in${role ? ' as ' + (role === 'admin' ? 'an administrator' : 'a ' + role) : ''} to use this feature.`, page);
+
+  if (page === 'home') return home(member);
+  if (page === 'faq') return faqPage();
+  if (page === 'career') return careerPage();
+  if (page === 'privacy' || page === 'terms') return legalPage(page);
+  if (page === 'confirm-email') {
+    const callback = otpCallback();
+    const recovery = callback?.type === 'recovery';
+    const title = recovery ? 'Continue to password reset' : 'Confirm your email';
+    return heading(title) + `<section class="card narrow">${callback && cloudReady
+      ? `<form data-form="confirm-email">${submit(title)}</form>`
+      : `<p>Open the link in the email from NURSYNC.</p>${nav('verify', 'Resend verification email', 'secondary')}`}</section>`;
+  }
+  if (authPages.has(page)) {
+    if (state.session && page !== 'reset') return heading('You’re signed in') + `<section class="card">${nav('settings', 'Account settings')}</section>`;
+    return accessPage(page, params, cloudReady, state.recovery);
+  }
+  if (page === 'contact') {
+    const tickets = allowed() ? await result(table('tickets').select('*').eq('member_id', state.session.user.id).order('created_at', {ascending: false})) : [];
+    return contactPage(member, tickets, params, cloudReady);
+  }
+  if (page === 'cpd') {
+    const entries = cloudReady ? await result(table('cpd_listings').select('*').eq('published', true).order('start_date')) : [];
+    if (escapePage(page, renderId)) state.cpd = entries;
+    return cpdPage(entries, cloudReady);
+  }
+  if (page === 'jobs') {
+    const [jobs, saved] = cloudReady ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : []]) : [[], []];
+    const identifiers = saved.map((entry) => entry.job_id);
+    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers});
+    return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady);
+  }
+  if (page === 'job') {
+    const id = params.get('id');
+    if (!cloudReady || !isToken(id)) return jobPage(null);
+    const [job, application, cv, saved] = await Promise.all([
+      result(table('jobs').select('*').eq('id', id).maybeSingle()),
+      allowed('nurse') ? result(table('applications').select('*').eq('job_id', id).maybeSingle()) : null,
+      allowed('nurse') ? ownCV() : null,
+      allowed('nurse') ? savedQuery() : [],
+    ]);
+    const identifiers = saved.map((entry) => entry.job_id);
+    if (escapePage(page, renderId)) state.saved = identifiers;
+    return jobPage(job, member, application, cv, identifiers.includes(id));
+  }
+  if (page === 'cv') {
+    if (member && !allowed('nurse')) return accountGate('CV Creator', 'nurse');
+    const [cv, profile] = allowed('nurse') ? await Promise.all([ownCV(), my('profiles')]) : [null, null];
+    const fallback = cvFromProfile(profile, profile?.data.contact_email || state.session?.user.email);
+    const display = state.draft?.document || (cv?.data.name ? cv : fallback);
+    if (escapePage(page, renderId)) Object.assign(state, {cv, profile});
+    return cvPage(display, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision);
+  }
+  if (page === 'nfc') {
+    if (!allowed('nurse')) return accountGate('My NFC Card', 'nurse');
+    const cv = await ownCV();
+    if (escapePage(page, renderId)) state.cv = cv;
+    const urls = shareLinks(cv);
+    return nfcPage(cv, urls, writeSupported(urls.card));
+  }
+  if (page === 'settings') return member
+    ? settingsPage(member, state.session.user, allowed('nurse') ? await ownCV() : null) : accountGate('Account Settings');
+  if (page === 'profile') return allowed()
+    ? profilePage(await my('profiles'), member, state.session.user.email) : accountGate('My Profile');
+  if (page === 'matching') {
+    if (!allowed('nurse')) return accountGate('Job Recommendations', 'nurse');
+    const [jobs, profile] = await Promise.all([jobsQuery(), my('profiles')]);
+    return matchesPage(matchJobs(jobs, profile));
+  }
+  if (page === 'applications') return allowed('nurse')
+    ? applicationsPage(await applicationsQuery()) : accountGate('Applications', 'nurse');
+  if (page === 'alerts') return allowed('nurse')
+    ? alertsPage(await result(table('notifications').select('*').order('created_at', {ascending: false})))
+    : accountGate('Notifications', 'nurse');
+  if (page === 'employer') {
+    if (!allowed('employer')) return accountGate('Employer Dashboard', 'employer');
+    const [jobs, applications] = await Promise.all([
+      result(table('jobs').select('*').eq('employer_id', member.id).order('created_at', {ascending: false})), applicationsQuery(),
+    ]);
+    return employerPage(member, jobs, applications);
+  }
+  if (page === 'admin') {
+    if (!allowed('admin')) return accountGate('Admin Dashboard', 'admin');
+    return adminPage(...await Promise.all([
+      result(table('members').select('*,profiles(name,data)').neq('role', 'admin').order('created_at', {ascending: false})),
+      result(table('jobs').select('*').in('status', ['pending', 'published']).order('created_at', {ascending: false})),
+      result(table('cpd_listings').select('*').order('start_date')),
+      result(table('tickets').select('*').order('created_at', {ascending: false})),
+    ]));
+  }
+}
+
+function hasEdits() {
+  return state.edited || (state.draft && route()[0] === 'cv');
+}
+
+function deferRefresh() {
+  return state.pending || hasEdits() || document.querySelector('#main details[open], #mobile-menu:not([hidden])');
+}
+
+function showUpdate() {
+  const banner = document.getElementById('live-update');
+  if (banner) banner.hidden = false;
+}
+
+function requestRefresh(announced) {
+  if (state.rendering || state.pending) {
+    state.refreshQueued ||= announced;
+    return;
+  }
+  if (deferRefresh()) {
+    if (announced) showUpdate();
+    return;
+  }
+  void render({live: true, keepPosition: true});
+}
+
+function flushRefresh() {
+  if (!state.refreshQueued || state.rendering || state.pending) return;
+  state.refreshQueued = false;
+  queueMicrotask(() => requestRefresh(true));
+}
+
+async function render({focus = false, keepPosition = false, live = false} = {}) {
+  const id = ++state.renderId;
+  const [page, params] = route();
+  const y = keepPosition ? scrollY : 0;
+  state.rendering = true;
+  const main = document.getElementById('main');
+  if (main && !live) main.setAttribute('aria-busy', 'true');
+  else if (!main) shell(page, empty('Loading…'));
+  try {
+    const member = state.session ? await my('members') : null;
+    if (id !== state.renderId) return;
+    const previousMember = state.member;
+    state.member = member;
+    const content = await getPage(page, params, id);
+    if (id !== state.renderId) return;
+    workspaceLive?.watch(pageBindings(page, member));
+    const view = [location.hash, member?.id, member?.role, member?.suspended, content];
+    if (live && state.view && view.every((entry, index) => entry === state.view[index])) return;
+    const accessChanged = previousMember?.id !== member?.id || previousMember?.role !== member?.role
+      || previousMember?.suspended !== member?.suspended;
+    if (live && !accessChanged && deferRefresh()) {
+      showUpdate();
+      return;
+    }
+    const filters = live ? root.querySelector('form[data-filter]') : null;
+    const filterValues = filters ? values(filters) : null;
+    state.view = view;
+    state.edited = false;
+    shell(page, content);
+    const nextFilters = root.querySelector('form[data-filter]');
+    if (nextFilters && filterValues) {
+      for (const [name, value] of Object.entries(filterValues)) {
+        if (nextFilters.elements[name]) nextFilters.elements[name].value = value;
+      }
+      applyFilter(nextFilters);
+    }
+    root.querySelectorAll('form[data-form="application-status"]').forEach(updateInterview);
+    document.title = (root.querySelector('h1')?.textContent.trim() || 'NURSYNC') + ' · NURSYNC';
+    const qr = document.getElementById('cv-qr');
+    if (qr) void renderQR(shareLinks(state.cv).direct, qr).catch(() => { qr.textContent = 'The QR code could not be generated.'; });
+  } catch (error) {
+    if (id !== state.renderId || live) return;
+    state.view = null;
+    shell(page, heading('Unable to load this page') + `<section class="card"><p>${html(error.message)}</p>
+      <button class="button" type="button" data-action="retry">Try again</button></section>`);
+  } finally {
+    if (id === state.renderId) {
+      state.rendering = false;
+      flushRefresh();
+    }
+  }
+  if (focus) root.querySelector('h1')?.focus({preventScroll: true});
+  window.scrollTo(0, y);
+}
+
+function passwordLength(password) {
+  if (password.length < 12) throw new Error('Choose a password with at least 12 characters.');
+}
+
+function authRedirect() {
+  return new URL(appPath, location.origin).href;
+}
+
+async function updateAuth(action, form, data) {
+  const {auth} = requireCloud();
+  const next = form.dataset.next;
+  if (action === 'confirm-email') {
+    const callback = otpCallback();
+    if (!callback) throw new Error('This confirmation link is unavailable.');
+    const {session} = await result(auth.verifyOtp(callback));
+    clearOtpCallback();
+    state.session = session;
+    state.recovery = callback.type === 'recovery';
+    if (state.recovery) return go('reset');
+    const member = session ? await my('members') : null;
+    go(member?.role === 'employer' ? 'profile' : session ? 'home' : 'login');
+    notify('Your email address was verified.');
+  } else if (action === 'signup') {
+    passwordLength(data.password);
+    const registration = await result(auth.signUp({
+      email: data.email, password: data.password,
+      options: {data: {name: data.name, role: data.role}, emailRedirectTo: authRedirect()},
+    }));
+    if (registration.session) {
+      state.session = registration.session;
+      return go(next || (data.role === 'employer' ? 'profile' : 'home'));
+    }
+    notify('Check your inbox for the verification email and then log in.');
+    go('login' + (next ? '?next=' + encodeURIComponent(next) : ''));
+  } else if (action === 'login') {
+    const {session} = await result(auth.signInWithPassword({email: data.email, password: data.password}));
+    state.session = session;
+    const member = await my('members');
+    go(next || (member?.role === 'employer' ? 'employer' : member?.role === 'admin' ? 'admin' : 'home'));
+  } else if (action === 'forgot') {
+    await result(auth.resetPasswordForEmail(data.email, {redirectTo: authRedirect()}));
+    form.reset();
+    notify('If an account exists for this address, you’ll receive a reset email.');
+  } else if (action === 'verify') {
+    await result(auth.resend({type: 'signup', email: data.email, options: {emailRedirectTo: authRedirect()}}));
+    form.reset();
+    notify('If verification is pending, check your inbox for the new link.');
+  } else if (action === 'reset' && state.recovery) {
+    passwordLength(data.password);
+    await result(auth.updateUser({password: data.password}));
+    state.recovery = false;
+    go('settings');
+    notify('Password updated.');
+  } else if (action === 'password') {
+    passwordLength(data.password);
+    await result(auth.signInWithPassword({email: state.session.user.email, password: data.current}));
+    await result(auth.updateUser({password: data.password}));
+    form.reset();
+    notify('Password changed.');
+  } else if (action === 'delete-account') {
+    if (!data.confirm) throw new Error('Confirm that you want to delete your account.');
+    await result(auth.signInWithPassword({email: state.session.user.email, password: data.password}));
+    await rpc('delete_my_account');
+    await auth.signOut({scope: 'local'});
+    clearAccount();
+    go('home');
+    notify('Your account was deleted.');
+  }
+}
+
+function clearAccount() {
+  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
+}
+
+async function processPhoto(file) {
+  if (file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPEG, PNG, or WebP image up to 10 MB.');
+  }
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
+    const canvas = Object.assign(document.createElement('canvas'), {
+      width: Math.max(1, Math.round(bitmap.width * scale)), height: Math.max(1, Math.round(bitmap.height * scale)),
+    });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const photo = canvas.toDataURL('image/jpeg', 0.78);
+    if (photo.length > 240000) throw new Error('Choose a smaller profile picture.');
+    return photo;
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function mutate(form, data) {
+  const {form: target, id} = form.dataset;
+  if (target === 'cv') {
+    if (!state.cv) throw new Error('Sign in as a nurse to save your CV.');
+    const document = readCV(form);
+    if (!document.data.name) throw new Error('Enter your full name before saving your CV.');
+    const revision = Number(form.dataset.revision);
+    const saved = await result(table('cvs').update(document).eq('id', state.cv.id).eq('revision', revision).select('revision').maybeSingle());
+    if (!saved) throw new Error('Your CV changed in another session. Reload the saved CV before saving new changes.');
+    state.draft = null;
+    return 'CV saved.';
+  }
+  if (target === 'sharing') {
+    await rpc('set_cv_sharing', {make_visible: !!data.visible, include_contacts: !!data.contacts});
+    return data.visible ? 'CV sharing is enabled.' : 'Your CV is private.';
+  }
+  if (target === 'profile') {
+    const {name, photo, remove_photo, ...profile} = data;
+    if (!name) throw new Error('Enter the profile name.');
+    if (profile.website && !safeUrl(profile.website)) throw new Error('Enter a valid HTTPS website address.');
+    const updates = {name, data: profile};
+    if (photo?.size) updates.photo = await processPhoto(photo);
+    else if (remove_photo) updates.photo = null;
+    await result(table('profiles').update(updates).eq('id', state.member.id));
+    return 'Profile saved.';
+  }
+  if (target === 'apply') {
+    await rpc('submit_application', {job: id, cover_note: data.cover_note, attach_cv: !!data.attach_cv});
+    return 'Application submitted.';
+  }
+  if (target === 'post-job') {
+    const skills = [...new Set(data.skills.split(',').map((skill) => skill.trim()).filter(Boolean))];
+    if (skills.length > 25) throw new Error('Enter up to 25 skills.');
+    await result(table('jobs').insert({...data, skills, min_years: Number(data.min_years), company: state.member.verified_organization}));
+    return 'Vacancy submitted for review.';
+  }
+  if (target === 'application-status') {
+    const meeting = data.next_status === 'interview';
+    await rpc('change_application', {
+      application: id, next_status: data.next_status,
+      meeting_at: meeting && data.meeting_at ? data.meeting_at + '+08:00' : null,
+      meeting_message: meeting ? data.meeting_message : null,
+    });
+    return meeting ? 'Interview invitation sent in NURSYNC.' : 'Application status updated.';
+  }
+  if (target === 'ticket') {
+    await rpc('open_ticket', {contact_email: data.contact_email || null, topic: data.topic, title: data.title, details: data.details});
+    return 'Your request was sent to the support queue.';
+  }
+  if (target === 'preferences') {
+    await result(table('members').update({notify_applications: !!data.notify}).eq('id', state.member.id));
+    return 'Notification preferences saved.';
+  }
+  if (target === 'manage-member') {
+    await rpc('manage_member', {member: id, approval: data.approval || null, suspend: !!data.suspend});
+    return 'Account updated.';
+  }
+  if (target === 'review-job') {
+    await rpc('review_job', {job: id, decision: data.decision, note: data.note});
+    return 'Vacancy decision saved.';
+  }
+  if (target === 'cpd-listing') {
+    const listing = {...data, units: data.units ? Number(data.units) : null, published: !!data.published, registration_url: safeUrl(data.registration_url)};
+    if (!listing.registration_url) throw new Error('Enter a valid HTTPS registration link.');
+    if (listing.published && (listing.units === null || !listing.accreditation)) throw new Error('Enter approved units and the accreditation reference before publishing.');
+    await result(id ? table('cpd_listings').update(listing).eq('id', id) : table('cpd_listings').insert(listing));
+    return 'CPD listing saved.';
+  }
+  if (target === 'ticket-reply') {
+    await result(table('tickets').update(data).eq('id', id));
+    return 'Support response saved.';
+  }
+}
+
+async function handleSubmit(event) {
+  const form = event.target;
+  if (!form.matches('form[data-form], form[data-filter]')) return;
+  event.preventDefault();
+  if (!form.dataset.form) return;
+  const [page] = route();
+  const target = form.dataset.form;
+  const auth = authPages.has(target) || ['password', 'delete-account'].includes(target);
+  const controls = [...form.querySelectorAll('button[type="submit"]')];
+  const data = values(form);
+  controls.forEach((button) => { button.disabled = true; });
+  state.pending += 1;
+  try {
+    if (auth) {
+      state.authBusy = true;
+      await updateAuth(target, form, data);
+    } else {
+      const feedback = await mutate(form, data);
+      if (route()[0] === page) await render({keepPosition: true});
+      notify(feedback);
+    }
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    state.authBusy = false;
+    state.pending -= 1;
+    controls.forEach((button) => { button.disabled = false; });
+    flushRefresh();
+  }
+}
+
+function applyFilter(form) {
+  const {search = '', market, list, mode} = values(form);
+  const query = search.toLowerCase();
+  if (form.dataset.filter === 'jobs') {
+    const jobs = state.jobs.filter((entry) => [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
+      && (!market || entry.market === market) && (list !== 'saved' || state.saved.includes(entry.id)));
+    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved);
+  } else if (form.dataset.filter === 'cpd') {
+    const cpd = state.cpd.filter((entry) => [entry.title, entry.provider].join(' ').toLowerCase().includes(query)
+      && (!mode || entry.mode === mode));
+    document.getElementById('cpd-results').innerHTML = cpdList(cpd);
+  }
+}
+
+function handleInput(event) {
+  const input = event.target;
+  const form = input.form;
+  if (!form) return;
+  if (form.dataset.filter) applyFilter(form);
+  if (form.dataset.form) state.edited = true;
+  if (form.dataset.form === 'cv') {
+    const document = readCV(form);
+    const revision = form.dataset.revision === '' ? null : Number(form.dataset.revision);
+    state.draft = {document, revision};
+    root.querySelector('#cv-preview').innerHTML = cvDocument(document);
+  }
+  if (form.dataset.form === 'application-status' && input.name === 'next_status') {
+    updateInterview(form);
+  }
+}
+
+function updateInterview(form) {
+  const required = form.elements.next_status.value === 'interview';
+  form.querySelector('[data-interview]').hidden = !required;
+  form.elements.meeting_at.required = required;
+  form.elements.meeting_message.required = required;
+}
+
+async function copyField(id) {
+  const input = document.getElementById(id);
+  input.select();
+  input.setSelectionRange(0, input.value.length);
+  try {
+    await navigator.clipboard.writeText(input.value);
+    notify('Link copied.');
+  } catch {
+    notify('The link is selected. Use your device’s copy command.');
+  }
+}
+
+async function writeCard() {
+  const {card} = shareLinks(state.cv);
+  if (!state.cv.visible || !writeSupported(card)) throw new Error('Use an NFC writer to write the card URL as a URL record.');
+  const controller = new AbortController();
+  state.cardWriting = controller;
+  const timer = setTimeout(() => controller.abort(), 30000);
+  const progress = document.createElement('div');
+  progress.className = 'notice';
+  progress.innerHTML = 'Hold a writable NFC card against your phone. <button type="button" data-action="cancel-write">Cancel</button>';
+  document.getElementById('card-url').closest('.card').append(progress);
+  try {
+    await new window.NDEFReader().write({records: [{recordType: 'url', data: card}]}, {signal: controller.signal});
+    notify('Card written. Tap it on a compatible phone to open the CV.');
+  } catch (error) {
+    if (error.name === 'AbortError') notify('NFC writing stopped.');
+    else throw new Error('The card could not be written. Check that NFC is enabled and the card is writable.');
+  } finally {
+    clearTimeout(timer);
+    progress.remove();
+    state.cardWriting = null;
+  }
+}
+
+async function clickAction(target, id) {
+  if (target === 'download-cv') return downloadCV(readCV(root.querySelector('form[data-form="cv"]')));
+  if (target === 'copy') return copyField(id);
+  if (target === 'write-card') return writeCard();
+  if (target === 'cancel-write') return state.cardWriting?.abort();
+  if (target === 'retry') return render();
+  if (target === 'refresh-live') {
+    if (hasEdits() && !window.confirm('Discard your unsaved changes and refresh this page?')) return;
+    if (route()[0] === 'cv') state.draft = null;
+    return render({keepPosition: true});
+  }
+  if (target === 'logout') {
+    await result(requireCloud().auth.signOut({scope: 'local'}));
+    clearAccount();
+    return go('home');
+  }
+  if (target === 'profile-to-cv') {
+    if (state.draft && !window.confirm('Replace your unsaved CV fields with your saved profile details?')) return;
+    const document = cvFromProfile(state.profile, state.profile?.data.contact_email || state.session.user.email);
+    document.template = readCV(root.querySelector('form[data-form="cv"]')).template;
+    state.draft = {document, revision: state.cv.revision};
+    return render({keepPosition: true});
+  }
+  if (target === 'reload-cv') {
+    if (state.draft && !window.confirm('Discard unsaved edits and reload your saved CV?')) return;
+    state.draft = null;
+    return render({keepPosition: true});
+  }
+  if (target === 'save-job') {
+    const saved = state.saved.includes(id);
+    await result(saved ? table('saved_jobs').delete().eq('job_id', id) : table('saved_jobs').insert({job_id: id}));
+    notify(saved ? 'Job removed from saved jobs.' : 'Job saved.');
+  }
+  if (target === 'withdraw') {
+    if (!window.confirm('Withdraw this application?')) return;
+    await rpc('change_application', {application: id, next_status: 'withdrawn', meeting_at: null, meeting_message: null});
+    notify('Application withdrawn.');
+  }
+  if (target === 'read-alert') await result(table('notifications').update({read: true}).eq('id', id));
+  if (target === 'close-job') {
+    if (!window.confirm('Close this vacancy to new applications?')) return;
+    await rpc('review_job', {job: id, decision: 'closed', note: ''});
+    notify('Vacancy closed.');
+  }
+  if (target === 'remove-cpd') {
+    if (!window.confirm('Remove this CPD listing?')) return;
+    await result(table('cpd_listings').delete().eq('id', id));
+    notify('CPD listing removed.');
+  }
+  if (target === 'activate-card') {
+    await rpc('set_nfc_card', {action: 'activate'});
+    notify('NFC card link activated.');
+  }
+  if (target === 'revoke-card') {
+    if (!window.confirm('Revoke this NFC card link?')) return;
+    await rpc('set_nfc_card', {action: 'revoke'});
+    notify('The card link has been revoked.');
+  }
+  await render({keepPosition: true});
+}
+
+async function handleClick(event) {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const target = button.dataset.action;
+  if (target === 'menu') {
+    const menu = document.getElementById('mobile-menu');
+    menu.hidden = !menu.hidden;
+    button.setAttribute('aria-expanded', String(!menu.hidden));
+    return;
+  }
+  button.disabled = true;
+  state.pending += 1;
+  try {
+    await clickAction(target, button.dataset.id);
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    state.pending -= 1;
+    button.disabled = false;
+    flushRefresh();
+  }
+}
+
+async function initialize() {
+  if (hasShare) return initializeShared();
+  root.addEventListener('submit', handleSubmit);
+  root.addEventListener('input', handleInput);
+  root.addEventListener('change', handleInput);
+  root.addEventListener('click', handleClick);
+  document.querySelector('.skip').addEventListener('click', (event) => {
+    event.preventDefault();
+    document.getElementById('main')?.focus();
+  });
+  window.addEventListener('hashchange', () => {
+    state.cardWriting?.abort();
+    void render({focus: true});
+  });
+  if (cloud) {
+    cloud.auth.onAuthStateChange((event, session) => {
+      const changed = state.session?.user.id !== session?.user.id;
+      if (changed && state.session) clearAccount();
+      state.session = session;
+      if (event === 'PASSWORD_RECOVERY') {
+        state.recovery = true;
+        if (!state.authBusy) setTimeout(() => go('reset'), 0);
+      }
+      if (event === 'SIGNED_OUT') clearAccount();
+      if (changed && event !== 'INITIAL_SESSION' && !state.authBusy) setTimeout(() => void render(), 0);
+    });
+    state.authBusy = true;
+    try {
+      ({session: state.session} = await result(cloud.auth.getSession()));
+      if (state.recovery) history.replaceState(null, '', '#reset');
+      else if (otpCallback()) history.replaceState(null, '', location.pathname + location.search + '#confirm-email');
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      state.authBusy = false;
+    }
+  }
+  await render();
+}
+
+void initialize();
