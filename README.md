@@ -127,6 +127,8 @@ NURSYNC uses stock photography under the [Pexels license](https://www.pexels.com
 - Home portrait by [Mix and Match Studio](https://www.pexels.com/photo/a-young-woman-in-blue-scrubs-holding-a-stethoscope-4930705/).
 - Nursing team and page background by [Adarsh Mp](https://www.pexels.com/photo/healthcare-professionals-in-hospital-corridor-31499386/).
 - CPD Finder photo by [RDNE Stock project](https://www.pexels.com/photo/woman-wearing-a-face-mask-reading-a-document-6129202/).
+- Job cards feature [ward care by RDNE Stock project](https://www.pexels.com/photo/female-nurse-in-blue-scrubsuit-6129577/), [patient care by Wellington Tavares](https://www.pexels.com/photo/nurse-assisting-patient-in-hospital-corridor-33932453/), and [pediatric care by Pavel Danilyuk](https://www.pexels.com/photo/a-doctor-examining-a-child-patient-5998459/).
+- CPD cards feature [simulation by Sahil Singh](https://www.pexels.com/photo/nursing-students-practicing-patient-care-35645504/), [clinical work by RDNE Stock project](https://www.pexels.com/photo/a-doctor-and-a-nurse-working-together-in-a-hospital-6129243/), and [training by Duy Tân Đại học](https://www.pexels.com/photo/medical-students-learning-with-training-mannequin-30902100/).
 
 ## Local verification
 

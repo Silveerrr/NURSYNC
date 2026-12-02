@@ -249,7 +249,16 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .catalog-grid .card { margin: 0; }
 .job-board-results #jooble-results section { margin-top: 1rem; }
 .job-board-results .listing { display: flex; flex-direction: column; margin: 0; overflow-wrap: anywhere; }
-.job-board-results .listing > :nth-child(2) { margin-top: auto; }
+.card.catalog-card { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; align-items: stretch; }
+.catalog-card-photo {
+  display: block; width: 100%; height: clamp(7.5rem, 14vw, 11rem);
+  object-fit: cover; object-position: center 42%; background: var(--mint);
+}
+.catalog-card-photo.photo-team { object-position: center 54%; }
+.catalog-card-body { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: clamp(1rem, 2.4vw, 1.55rem); }
+.catalog-card-body > :last-child { margin-bottom: 0; }
+.catalog-card-body .badge { align-self: flex-start; }
+.catalog-card-action { margin-top: auto; padding-top: .3rem; }
 
 @media (max-width: 900px) {
   .public-nav { display: none; }

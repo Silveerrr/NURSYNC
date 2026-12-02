@@ -1,6 +1,7 @@
 import {config} from './data.js';
 import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
+import {coursePhoto} from './listing-photos.js';
 import {faq, guides, prcPrograms} from './content.js';
 import {dateLabel, safeUrl, ticketCategories} from './model.js';
 import {action, badge, checkbox, credentials, emailField, empty, external, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
@@ -125,12 +126,13 @@ export function cpdList(list, {search = '', mode = ''} = {}) {
   const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider].join(' ').toLowerCase().includes(query)
     && (!mode || course.mode === mode));
   const intro = samples ? '<p class="notice">Sample programs are for preview only. Registration and CPD credit are unavailable for these examples.</p>' : '';
-  return intro + (courses.length ? `<div class="catalog-grid">` + courses.map((course) => `<article class="card listing">
-    <div><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
+  return intro + (courses.length ? `<div class="catalog-grid">` + courses.map((course) => `<article class="card listing catalog-card">
+    ${coursePhoto(course.title)}<div class="catalog-card-body"><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
       <div class="chips">${samples ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}${samples ? '' : badge(course.units + ' CPD units')}</div>
       ${samples ? `<p>${html(course.duration)}</p><p>${html(course.description)}</p>`
         : `<p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>`}
-    </div>${!samples && safeUrl(course.registration_url) ? external(safeUrl(course.registration_url), 'Register with provider') : ''}
+    ${!samples && safeUrl(course.registration_url) ? `<div class="catalog-card-action">${external(safeUrl(course.registration_url), 'Register with provider')}</div>` : ''}
+    </div>
   </article>`).join('') + '</div>' : empty(samples ? 'No sample programs match your search.' : 'No CPD listings match your search.'));
 }
 

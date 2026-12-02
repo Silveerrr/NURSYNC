@@ -1,6 +1,7 @@
 import {applicationStatuses, dateLabel, nextApplicationStatuses, safeUrl} from './model.js';
 import {cvDocument} from './resume.js';
 import {sampleJobs} from './catalog-examples.js';
+import {jobPhoto} from './listing-photos.js';
 import {action, badge, checkbox, empty, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
 const markets = ['Philippines', 'International'];
@@ -24,13 +25,15 @@ export function jobCards(jobs, saved, jooble, {search = '', market = '', list = 
 }
 
 function vacancyCard(job, saved, match, sample = false) {
-  return `<article class="card listing"><div><h2>${html(job.title)}</h2>${vacancyDetails(job)}
+  const photo = match ? '' : jobPhoto(job.title);
+  return `<article class="card listing${photo ? ' catalog-card' : ''}">${photo}<div${photo ? ' class="catalog-card-body"' : ''}><h2>${html(job.title)}</h2>${vacancyDetails(job)}
     ${sample ? badge('Sample job') : ''}
     ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
     ${match ? `<p>${match.met} of ${match.total} listed criteria met${match.matched.length ? ' · ' + match.matched.map(html).join(', ') : ''}
       ${job.min_years && match.meetsYears ? ' · Experience requirement met' : ''}</p>` : ''}
-    ${saved ? badge('Saved') : ''}</div>
-    ${sample ? '' : `<div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>`}
+    ${saved ? badge('Saved') : ''}
+    ${photo && !sample ? `<div class="catalog-card-action">${nav(vacancyLink(job.id), 'View job', 'outline')}</div>` : ''}</div>
+    ${match ? `<div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>` : ''}
   </article>`;
 }
 
@@ -40,9 +43,11 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
   const jobs = feed.jobs.filter((job) => [job.title, job.company, job.location].join(' ').toLowerCase().includes(search.toLowerCase()));
   return `<section aria-labelledby="jooble-listings"><h2 id="jooble-listings">Nursing jobs from Jooble</h2>
     ${feed.unavailable ? empty('Jooble listings are temporarily unavailable.')
-      : jobs.length ? jobs.map((job) => `<article class="card listing"><div><h3>${html(job.title)}</h3>
-      <p>${[job.company, job.location, job.salary].filter(Boolean).map(html).join(' · ')}</p></div>
-      <a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a></article>`).join('')
+      : jobs.length ? jobs.map((job) => `<article class="card listing catalog-card">${jobPhoto(job.title)}
+      <div class="catalog-card-body"><h3>${html(job.title)}</h3>
+      <p>${[job.company, job.location, job.salary].filter(Boolean).map(html).join(' · ')}</p>
+      <div class="catalog-card-action"><a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a></div>
+      </div></article>`).join('')
         : empty('No Jooble jobs match your search.')}</section>`;
 }
 

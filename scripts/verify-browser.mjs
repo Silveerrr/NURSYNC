@@ -288,6 +288,9 @@ try {
   await visitor.goto(base + '#jobs');
   await shown(visitor.getByRole('heading', {name: 'Community Health Nurse'}));
   assert.equal(await visitor.getByText('Sample job', {exact: true}).count(), 4);
+  assert.equal(await visitor.locator('#job-results .catalog-card-photo').evaluateAll((photos) => new Set(photos.map((photo) => photo.src)).size), 4);
+  await visitor.locator('#job-results .catalog-card-photo').first().scrollIntoViewIfNeeded();
+  await visitor.waitForFunction(() => document.querySelector('#job-results .catalog-card-photo')?.naturalWidth > 0);
   assert.equal(await visitor.locator('#job-results a').count(), 0);
   await visitor.getByLabel('Location filter').selectOption('International');
   await shown(visitor.getByRole('heading', {name: 'Critical Care Nurse'}));
@@ -296,6 +299,9 @@ try {
   await shown(visitor.getByRole('heading', {name: 'Patient Safety and Medication Checks'}));
   assert.match(await visitor.locator('.cpd-banner').evaluate((banner) => getComputedStyle(banner).backgroundImage), /clinical-learning/);
   assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 4);
+  assert.equal(await visitor.locator('#cpd-results .catalog-card-photo').evaluateAll((photos) => new Set(photos.map((photo) => photo.src)).size), 4);
+  await visitor.locator('#cpd-results .catalog-card-photo').first().scrollIntoViewIfNeeded();
+  await visitor.waitForFunction(() => document.querySelector('#cpd-results .catalog-card-photo')?.naturalWidth > 0);
   assert.equal(await visitor.locator('#cpd-results a').count(), 0);
   await visitor.getByLabel('Delivery format').selectOption('Hybrid');
   await shown(visitor.getByRole('heading', {name: 'Triage and Escalation Essentials'}));
