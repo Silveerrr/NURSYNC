@@ -5,19 +5,26 @@ import {action, badge, checkbox, credentials, emailField, empty, external, field
 
 export function home(member) {
   const employerLink = member?.role === 'employer' ? 'employer' : 'signup?role=employer';
-  return `<section class="hero">
-    <p class="eyebrow">NURSING CAREERS</p>
-    <h1 tabindex="-1">Sync your skills.<br>Build your future.</h1>
-    <p>Build a nursing CV, share it with a tap, and discover job and training opportunities in one place.</p>
-    <div class="actions">${nav('jobs', 'Find a job', 'light')}${nav(employerLink, 'Hire a nurse', 'ghost')}</div>
-  </section>
-  <div class="feature-grid">
+  return `<section class="public-landing">
+    <div class="landing-intro"><div class="landing-copy">
+      <h1 tabindex="-1">Sync your skills.<br>Build your future.</h1>
+      <p>Build a nursing CV, share it with a tap, and discover job and training opportunities in one place.</p>
+      <div class="actions">${nav('jobs', 'Find a job')}${nav(employerLink, 'Hire a nurse', 'outline')}</div>
+    </div><nav class="landing-tools" aria-label="Career tools">
     ${[
       ['cv', 'CV Creator', 'Create a professional nursing CV and download it as a PDF.'],
       ['nfc', 'My NFC Card', 'Give employers one link to your latest CV by QR code or NFC card.'],
       ['cpd', 'CPD Finder', 'Find training opportunities and review their accreditation details.'],
     ].map(([route, title, description]) => `<a class="card feature" href="#${route}"><h2>${title}</h2><p>${description}</p></a>`).join('')}
-  </div>${member ? '' : `<section class="card callout"><div><h2>Your nursing career workspace</h2><p>Sign in to keep your profile, saved CV, and applications with you across devices.</p></div>
+    </nav></div>
+    <section class="landing-search" aria-labelledby="landing-search-title"><h2 id="landing-search-title">Find nursing jobs</h2>
+      <form class="landing-search-form" data-form="find-jobs">
+        ${field('search', 'Role, employer, or city', '', {type: 'search', placeholder: 'e.g. Staff nurse or Cebu', max: 120})}
+        ${select('market', 'Work location', [['', 'All locations'], 'Philippines', 'International'])}
+        ${submit('Search jobs')}
+      </form>
+    </section>
+  </section>${member ? '' : `<section class="card callout landing-callout"><div><h2>Your nursing career workspace</h2><p>Sign in to keep your profile, saved CV, and applications with you across devices.</p></div>
   <div class="actions">${nav('signup', 'Sign up')}${nav('login', 'Log in', 'secondary')}</div></section>`}`;
 }
 

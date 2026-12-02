@@ -157,6 +157,13 @@ try {
 
   await page.goto(base);
   await shown(page.getByRole('heading', {name: /Sync your skills/}));
+  await shown(page.locator('.public-nav').getByRole('link', {name: 'Find Jobs'}));
+  await page.getByLabel('Role, employer, or city').fill('Cebu');
+  await page.getByRole('button', {name: 'Search jobs'}).click();
+  await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
+  await gone(page.getByRole('heading', {name: 'Staff nurse'}));
+  await page.getByRole('button', {name: 'Reset', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'Staff nurse'}));
   await page.getByRole('link', {name: 'CV Creator', exact: true}).click();
   await page.getByLabel('Full name and credentials').fill('Ada Cruz, RN');
   await page.getByLabel('Professional summary').fill('A bilingual nurse with community experience.');
@@ -241,6 +248,15 @@ try {
   alerts.push({id: shareId, message: 'Interview invitation for Staff nurse', created_at: new Date().toISOString(), read: false});
   await change('notifications', 'INSERT', 'nurse_id=eq.' + id);
   await shown(page.getByText('Interview invitation for Staff nurse'));
+  await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Home', exact: true}).click();
+  await shown(page.getByRole('heading', {name: /Welcome,/}));
+  await shown(page.getByRole('heading', {name: 'Staff nurse'}));
+  const filtersBox = await page.locator('.job-board-filters').boundingBox();
+  const resultsBox = await page.locator('.job-board-results').boundingBox();
+  assert.ok(filtersBox.x >= resultsBox.x + resultsBox.width);
+  await page.setViewportSize({width: 390, height: 780});
+  assert.ok((await page.locator('.job-board-filters').boundingBox()).y < (await page.locator('.job-board-results').boundingBox()).y);
+  await page.setViewportSize({width: 1280, height: 720});
   await gone(page.getByRole('button', {name: 'Menu', exact: true}));
   await page.getByRole('link', {name: 'CV Creator', exact: true}).click();
   await shown(page.getByRole('heading', {name: 'CV Creator', exact: true}));

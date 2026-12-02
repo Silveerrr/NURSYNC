@@ -93,10 +93,11 @@ function navigation(links, page) {
 
 function shell(page, content) {
   const personal = workspaceLinks(state.member);
+  const layout = !state.session ? 'public-shell' : state.member?.role === 'nurse' ? 'nurse-shell' : '';
   const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
     : `${nav('login', 'Log in', 'outline desktop-login')}${nav('signup', 'Sign up')}`;
   const mobileItems = state.session ? [...primary, ...personal] : [...primary, ['login', 'Log in']];
-  root.innerHTML = `<div class="app-shell">
+  root.innerHTML = `<div class="app-shell ${layout}">
     <aside class="sidebar">${brand}
       <nav aria-label="Main navigation">${navigation(primary, page)}</nav>
       ${personal.length ? `<nav class="workspace-nav" aria-label="Account navigation">${navigation(personal, page)}</nav>` : ''}
@@ -106,6 +107,7 @@ function shell(page, content) {
       <header class="topbar"><div class="mobile-brand">${brand}</div>
         <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
         <div class="actions top-actions">${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>
+        ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
       </header>
       <main id="main" class="content" tabindex="-1">
@@ -194,7 +196,8 @@ async function getPage(page, params, renderId) {
     ? heading(title) + empty(member.suspended ? 'Contact support for help accessing your account.' : `This page requires a ${role} account.`)
     : gate(title, `Log in${role ? ' as ' + (role === 'admin' ? 'an administrator' : 'a ' + role) : ''} to use this feature.`, page);
 
-  if (page === 'home') return home(member);
+  const nurseHome = page === 'home' && allowed('nurse');
+  if (page === 'home' && !nurseHome) return home(member);
   if (page === 'faq') return faqPage();
   if (page === 'career') return careerPage();
   if (page === 'privacy' || page === 'terms') return legalPage(page);
@@ -219,12 +222,16 @@ async function getPage(page, params, renderId) {
     if (escapePage(page, renderId)) state.cpd = entries;
     return cpdPage(entries, cloudReady);
   }
-  if (page === 'jobs') {
-    const [jobs, saved, jooble] = cloudReady
-      ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble()]) : [[], [], null];
+  if (page === 'jobs' || nurseHome) {
+    const [jobs, saved, jooble, profile] = cloudReady
+      ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble(),
+        nurseHome ? my('profiles', 'id', 'name') : null]) : [[], [], null, null];
     const identifiers = saved.map((entry) => entry.job_id);
     if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble});
-    return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble);
+    const firstName = profile?.name?.trim().split(/\s+/)[0];
+    return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble, {
+      title: nurseHome ? (firstName ? 'Welcome, ' + firstName : 'Nurse Dashboard') : 'Find Jobs',
+    });
   }
   if (page === 'job') {
     const id = params.get('id');
@@ -333,7 +340,7 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     state.member = member;
     const content = await getPage(page, params, id);
     if (id !== state.renderId) return;
-    workspaceLive?.watch(pageBindings(page, member));
+    workspaceLive?.watch(pageBindings(page === 'home' && member?.role === 'nurse' ? 'jobs' : page, member));
     const view = [location.hash, member?.id, member?.role, member?.suspended, content];
     if (live && state.view && view.every((entry, index) => entry === state.view[index])) return;
     const accessChanged = previousMember?.id !== member?.id || previousMember?.role !== member?.role
@@ -348,8 +355,9 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     state.edited = false;
     shell(page, content);
     const nextFilters = root.querySelector('form[data-filter]');
-    if (nextFilters && filterValues) {
-      for (const [name, value] of Object.entries(filterValues)) {
+    if (nextFilters) {
+      const defaults = page === 'jobs' ? {search: (params.get('search') ?? '').slice(0, 120), market: params.get('market') ?? ''} : {};
+      for (const [name, value] of Object.entries(filterValues ?? defaults)) {
         if (nextFilters.elements[name]) nextFilters.elements[name].value = value;
       }
       applyFilter(nextFilters);
@@ -550,6 +558,10 @@ async function handleSubmit(event) {
   if (!form.dataset.form) return;
   const [page] = route();
   const target = form.dataset.form;
+  if (target === 'find-jobs') {
+    go('jobs?' + new URLSearchParams(values(form)).toString());
+    return;
+  }
   const auth = authPages.has(target) || ['password', 'delete-account'].includes(target);
   const controls = [...form.querySelectorAll('button[type="submit"]')];
   const data = values(form);
@@ -772,6 +784,12 @@ async function initialize() {
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleInput);
+  root.addEventListener('reset', (event) => {
+    const form = event.target;
+    if (form.dataset.filter === 'jobs') setTimeout(() => {
+      if (form.isConnected) applyFilter(form);
+    }, 0);
+  });
   root.addEventListener('click', handleClick);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && document.getElementById('mobile-menu')?.getClientRects().length) {

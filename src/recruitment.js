@@ -36,15 +36,21 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
         : empty('No Jooble jobs match your search.')}</section>`;
 }
 
-export function jobsPage(jobs, saved, nurse, ready, jooble) {
-  return heading('Find Jobs', 'Search nursing vacancies and review their requirements before applying.',
+export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'} = {}) {
+  return heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
     nurse ? nav('matching', 'Job recommendations', 'secondary') : '')
-    + (ready ? `<section class="card"><form class="filters" data-filter="jobs">
-      ${field('search', 'Search role, employer, skill, or location', '', {type: 'search'})}
-      ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
-      ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
-    </form></section><div id="job-results">${jobCards(jobs, saved, jobs.length > 0, jooble?.enabled)}</div>
-    <div id="jooble-results">${joobleCards(jooble)}</div>`
+    + (ready ? `<form class="job-board ${nurse ? 'nurse-board' : ''}" data-filter="jobs">
+      <div class="job-board-search">${field('search', 'Search role, employer, skill, or location', '', {type: 'search', placeholder: 'Search nursing jobs'})}</div>
+      <section class="card job-board-filters" aria-labelledby="job-filters-title">
+        <div class="job-filter-heading"><h2 id="job-filters-title">Filters</h2><button class="button outline" type="reset">Reset</button></div>
+        ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
+        ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
+      </section>
+      <div class="job-board-results" aria-label="Job results">
+        <div id="job-results">${jobCards(jobs, saved, jobs.length > 0, jooble?.enabled)}</div>
+        <div id="jooble-results">${joobleCards(jooble)}</div>
+      </div>
+    </form>`
     : '<p class="notice">Live job listings require a connected cloud project.</p>');
 }
 
