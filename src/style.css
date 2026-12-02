@@ -220,10 +220,13 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .job-filter-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .75rem; }
 .job-filter-heading h2 { margin: 0; }
 .job-board-results #job-results, .job-board-results #jooble-results section { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.job-board-results #jooble-results h2, .job-board-results .empty { grid-column: 1 / -1; }
+.job-board-results #jooble-results h2, .job-board-results .empty, .job-board-results .notice { grid-column: 1 / -1; }
+.job-board-results .notice { margin: 0; }
+.catalog-grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.catalog-grid .card { margin: 0; }
 .job-board-results #jooble-results section { margin-top: 1rem; }
 .job-board-results .listing { display: flex; flex-direction: column; margin: 0; overflow-wrap: anywhere; }
-.job-board-results .listing > :last-child { margin-top: auto; }
+.job-board-results .listing > :nth-child(2) { margin-top: auto; }
 
 @media (max-width: 900px) {
   .public-nav { display: none; }

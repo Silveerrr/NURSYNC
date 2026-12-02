@@ -587,17 +587,12 @@ async function handleSubmit(event) {
 }
 
 function applyFilter(form) {
-  const {search = '', market, list, mode} = values(form);
-  const query = search.toLowerCase();
+  const filters = values(form);
   if (form.dataset.filter === 'jobs') {
-    const jobs = state.jobs.filter((entry) => [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
-      && (!market || entry.market === market) && (list !== 'saved' || state.saved.includes(entry.id)));
-    document.getElementById('job-results').innerHTML = jobCards(jobs, state.saved, state.jobs.length > 0, state.jooble?.enabled);
-    document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, {search, market, list});
+    document.getElementById('job-results').innerHTML = jobCards(state.jobs, state.saved, state.jooble, filters);
+    document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, filters);
   } else if (form.dataset.filter === 'cpd') {
-    const cpd = state.cpd.filter((entry) => [entry.title, entry.provider].join(' ').toLowerCase().includes(query)
-      && (!mode || entry.mode === mode));
-    document.getElementById('cpd-results').innerHTML = cpdList(cpd, state.cpd.length > 0);
+    document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, filters);
   }
 }
 

@@ -1,5 +1,6 @@
 import {applicationStatuses, dateLabel, nextApplicationStatuses, safeUrl} from './model.js';
 import {cvDocument} from './resume.js';
+import {sampleJobs} from './catalog-examples.js';
 import {action, badge, checkbox, empty, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
 const markets = ['Philippines', 'International'];
@@ -9,24 +10,33 @@ const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
 const interview = (item) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
   <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p></div>` : '';
 
-export function jobCards(jobs, saved, hasListings, hasExternalFeed = false) {
-  return jobs.length ? jobs.map((job) => vacancyCard(job, saved.includes(job.id))).join('')
-    : empty(hasListings ? 'No jobs match your search.'
-      : hasExternalFeed ? 'No NURSYNC employer vacancies have been published yet.' : 'No nursing jobs have been published yet.');
+export function jobCards(jobs, saved, jooble, {search = '', market = '', list = ''} = {}) {
+  const usingSamples = !jobs.length && !jooble?.jobs?.length && list !== 'saved';
+  const query = search.toLowerCase();
+  const matches = (usingSamples ? sampleJobs : jobs).filter((entry) =>
+    [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
+    && (!market || entry.market === market) && (list !== 'saved' || saved.includes(entry.id)));
+  if (usingSamples) return `<p class="notice">Sample jobs are for preview only. Applications open when live vacancies are available.</p>
+    ${matches.length ? matches.map((job) => vacancyCard(job, false, null, true)).join('') : empty('No sample jobs match your search.')}`;
+  if (!matches.length) return empty(list === 'saved' ? 'No saved jobs match your search.'
+    : jobs.length ? 'No jobs match your search.' : 'No NURSYNC employer vacancies have been published yet.');
+  return matches.map((job) => vacancyCard(job, saved.includes(job.id))).join('');
 }
 
-function vacancyCard(job, saved, match) {
+function vacancyCard(job, saved, match, sample = false) {
   return `<article class="card listing"><div><h2>${html(job.title)}</h2>${vacancyDetails(job)}
+    ${sample ? badge('Sample job') : ''}
     ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
     ${match ? `<p>${match.met} of ${match.total} listed criteria met${match.matched.length ? ' · ' + match.matched.map(html).join(', ') : ''}
       ${job.min_years && match.meetsYears ? ' · Experience requirement met' : ''}</p>` : ''}
     ${saved ? badge('Saved') : ''}</div>
-    <div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>
+    ${sample ? '' : `<div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>`}
   </article>`;
 }
 
 export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
   if (!feed?.enabled || market === 'International' || list === 'saved') return '';
+  if (!feed.jobs.length && !feed.unavailable) return '';
   const jobs = feed.jobs.filter((job) => [job.title, job.company, job.location].join(' ').toLowerCase().includes(search.toLowerCase()));
   return `<section aria-labelledby="jooble-listings"><h2 id="jooble-listings">Nursing jobs from Jooble</h2>
     ${feed.unavailable ? empty('Jooble listings are temporarily unavailable.')
@@ -39,7 +49,8 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
 export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'} = {}) {
   return heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
     nurse ? nav('matching', 'Job recommendations', 'secondary') : '')
-    + (ready ? `<form class="job-board ${nurse ? 'nurse-board' : ''}" data-filter="jobs">
+    + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
+    + `<form class="job-board ${nurse ? 'nurse-board' : ''}" data-filter="jobs">
       <div class="job-board-search">${field('search', 'Search role, employer, skill, or location', '', {type: 'search', placeholder: 'Search nursing jobs'})}</div>
       <section class="card job-board-filters" aria-labelledby="job-filters-title">
         <div class="job-filter-heading"><h2 id="job-filters-title">Filters</h2><button class="button outline" type="reset">Reset</button></div>
@@ -47,11 +58,10 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
         ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
       </section>
       <div class="job-board-results" aria-label="Job results">
-        <div id="job-results">${jobCards(jobs, saved, jobs.length > 0, jooble?.enabled)}</div>
+        <div id="job-results">${jobCards(jobs, saved, jooble)}</div>
         <div id="jooble-results">${joobleCards(jooble)}</div>
       </div>
-    </form>`
-    : '<p class="notice">Live job listings require a connected cloud project.</p>');
+    </form>`;
 }
 
 export function jobPage(job, member, application, cv, saved) {

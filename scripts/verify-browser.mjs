@@ -283,9 +283,19 @@ try {
 
   catalogPublished = false;
   await visitor.goto(base + '#jobs');
-  await shown(visitor.getByText('No nursing jobs have been published yet.'));
+  await shown(visitor.getByRole('heading', {name: 'Community Health Nurse'}));
+  assert.equal(await visitor.getByText('Sample job', {exact: true}).count(), 4);
+  assert.equal(await visitor.locator('#job-results a').count(), 0);
+  await visitor.getByLabel('Location filter').selectOption('International');
+  await shown(visitor.getByRole('heading', {name: 'Critical Care Nurse'}));
+  assert.equal(await visitor.getByText('Sample job', {exact: true}).count(), 1);
   await visitor.goto(base + '#cpd');
-  await shown(visitor.getByText('No CPD programs have been published yet.'));
+  await shown(visitor.getByRole('heading', {name: 'Patient Safety and Medication Checks'}));
+  assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 4);
+  assert.equal(await visitor.locator('#cpd-results a').count(), 0);
+  await visitor.getByLabel('Delivery format').selectOption('Hybrid');
+  await shown(visitor.getByRole('heading', {name: 'Triage and Escalation Essentials'}));
+  assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 1);
   await shown(visitor.getByRole('link', {name: 'PRC CPDAS'}));
   catalogPublished = true;
 
