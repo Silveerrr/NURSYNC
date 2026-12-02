@@ -1,4 +1,5 @@
 import {config} from './data.js';
+import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
 import {faq, guides, prcPrograms} from './content.js';
 import {dateLabel, safeUrl, ticketCategories} from './model.js';
@@ -11,13 +12,7 @@ export function home(member) {
       <h1 tabindex="-1">Sync your skills.<br>Build your future.</h1>
       <p>Build a nursing CV, share it with a tap, and discover job and training opportunities in one place.</p>
       <div class="actions">${nav('jobs', 'Find a job')}${nav(employerLink, 'Hire a nurse', 'outline')}</div>
-    </div><nav class="landing-tools" aria-label="Career tools">
-    ${[
-      ['cv', 'CV Creator', 'Create a professional nursing CV and download it as a PDF.'],
-      ['nfc', 'My NFC Card', 'Give employers one link to your latest CV by QR code or NFC card.'],
-      ['cpd', 'CPD Finder', 'Find training opportunities and review their accreditation details.'],
-    ].map(([route, title, description]) => `<a class="card feature" href="#${route}"><h2>${title}</h2><p>${description}</p></a>`).join('')}
-    </nav></div>
+    </div><img class="landing-photo" src="${nursePortrait}" alt="Nurse in blue scrubs holding a stethoscope" fetchpriority="high" decoding="async"></div>
     <section class="landing-search" aria-labelledby="landing-search-title"><h2 id="landing-search-title">Find nursing jobs</h2>
       <form class="landing-search-form" data-form="find-jobs">
         ${field('search', 'Role, employer, or city', '', {type: 'search', placeholder: 'e.g. Staff nurse or Cebu', max: 120})}
@@ -25,6 +20,13 @@ export function home(member) {
         ${submit('Search jobs')}
       </form>
     </section>
+    <nav class="landing-tools" aria-label="Career tools">
+    ${[
+      ['cv', 'CV Creator', 'Create a professional nursing CV and download it as a PDF.'],
+      ['nfc', 'My NFC Card', 'Give employers one link to your latest CV by QR code or NFC card.'],
+      ['cpd', 'CPD Finder', 'Find training opportunities and review their accreditation details.'],
+    ].map(([route, title, description]) => `<a class="card feature" href="#${route}"><h2>${title}</h2><p>${description}</p></a>`).join('')}
+    </nav>
   </section>${member ? '' : `<section class="card callout landing-callout"><div><h2>Your nursing career workspace</h2><p>Sign in to keep your profile, saved CV, and applications with you across devices.</p></div>
   <div class="actions">${nav('signup', 'Sign up')}${nav('login', 'Log in', 'secondary')}</div></section>`}`;
 }
@@ -133,7 +135,7 @@ export function cpdList(list, {search = '', mode = ''} = {}) {
 }
 
 export function cpdPage(list, ready) {
-  return heading('CPD Finder', 'Search nursing seminars, webinars, and training programs.')
+  return `<div class="catalog-banner cpd-banner">${heading('CPD Finder', 'Search nursing seminars, webinars, and training programs.')}</div>`
     + `<section class="card"><p>Verify program accreditation and approved units in ${external(prcPrograms, 'PRC CPDAS')} before registering with a provider.</p>
       ${ready ? '' : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
       <form class="filters" data-filter="cpd">${field('search', 'Search by title or provider', '', {type: 'search'})}

@@ -18,7 +18,15 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; isolation: isolate; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle, rgb(7 91 85 / 9%) .7px, transparent 1px) 0 0 / 22px 22px,
+    radial-gradient(ellipse at 6% 0%, rgb(32 169 133 / 14%), transparent 55%),
+    linear-gradient(110deg, rgb(244 250 248 / 98%) 15%, rgb(244 250 248 / 89%) 100%),
+    url('./assets/nursing-team.jpg') center 42% / cover no-repeat, var(--pale);
+}
 [hidden] { display: none !important; }
 a { color: var(--deep); text-underline-offset: 0.16em; }
 button, input, select, textarea { font: inherit; }
@@ -30,6 +38,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 h1, h2, h3 { margin: 0 0 .45rem; line-height: 1.22; }
 h1 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.045em; }
+h1[tabindex="-1"]:focus { outline: none; }
 h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 h3 { font-size: 1.05rem; }
 p { margin: 0 0 .75rem; }
@@ -202,7 +211,11 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .landing-intro { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: clamp(1rem, 4vw, 3rem); }
 .landing-copy h1 { font-size: clamp(2.1rem, 5vw, 4rem); }
 .landing-copy p { max-width: 48ch; margin: 1rem 0 1.4rem; }
-.landing-tools { display: grid; gap: .6rem; }
+.landing-photo {
+  display: block; width: 100%; aspect-ratio: 7 / 5; object-fit: cover; object-position: center 37%;
+  border-radius: 1.1rem; box-shadow: var(--shadow);
+}
+.landing-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: 1rem; }
 .landing-tools .card { margin: 0; padding: .75rem 1rem; }
 .landing-tools p { margin: 0; }
 .landing-search { margin-top: clamp(1.5rem, 4vw, 3rem); }
@@ -210,6 +223,16 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .landing-search-form .field { margin: 0; }
 .landing-search-form .button { min-height: 2.85rem; }
 .landing-callout { margin-top: 1rem; }
+
+.catalog-banner {
+  --banner-photo: url('./assets/nursing-team.jpg');
+  background: linear-gradient(90deg, var(--white) 40%, rgb(255 255 255 / 95%) 60%, rgb(255 255 255 / 42%) 100%),
+    var(--banner-photo) right 51% / 52% auto no-repeat, var(--white);
+  border: 1px solid var(--line); border-radius: 1rem; min-height: 9rem;
+  padding: clamp(1rem, 3vw, 2rem); margin-bottom: 1rem; display: grid; align-items: center;
+}
+.cpd-banner { --banner-photo: url('./assets/clinical-learning.jpg'); background-position: 0 0, right 28%, 0 0; }
+.catalog-banner .page-head { margin: 0; }
 
 .job-board { display: grid; gap: 1rem; align-items: start; }
 .nurse-board { grid-template-columns: minmax(0, 1fr) minmax(190px, 245px); grid-template-rows: auto 1fr; grid-template-areas: "search filters" "results filters"; }
@@ -233,7 +256,8 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .nurse-shell { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  .landing-intro, .landing-search-form, .nurse-board { grid-template-columns: minmax(0, 1fr); }
+  .landing-intro, .landing-search-form, .landing-tools, .nurse-board { grid-template-columns: minmax(0, 1fr); }
+  .landing-photo { aspect-ratio: 9 / 5; }
   .nurse-board { grid-template-rows: auto; grid-template-areas: "search" "filters" "results"; }
 }
 @media (max-width: 560px) {

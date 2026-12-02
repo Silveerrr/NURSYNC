@@ -120,6 +120,14 @@ where id = 'REPLACE-WITH-THE-VERIFIED-AUTH-USER-UUID' and role = 'nurse';
 2. In Vercel, open NURSYNC’s **Environment Variables** and add `JOOBLE_API_KEY` as a **Secret** for **Production**. Paste the key from Jooble and redeploy. The server function reads this variable directly.
 3. Open **Find Jobs** and check **Nursing jobs from Jooble**. The pilot loads one page of Philippine nursing results, links each listing to Jooble, and caches the response on Vercel for up to an hour. The size and freshness of this catalog depend on Jooble’s results. [Jooble API documentation](https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation)
 
+## Photo credits
+
+NURSYNC uses stock photography under the [Pexels license](https://www.pexels.com/license/).
+
+- Home portrait by [Mix and Match Studio](https://www.pexels.com/photo/a-young-woman-in-blue-scrubs-holding-a-stethoscope-4930705/).
+- Nursing team and page background by [Adarsh Mp](https://www.pexels.com/photo/healthcare-professionals-in-hospital-corridor-31499386/).
+- CPD Finder photo by [RDNE Stock project](https://www.pexels.com/photo/woman-wearing-a-face-mask-reading-a-document-6129202/).
+
 ## Local verification
 
 ```powershell

@@ -157,10 +157,13 @@ try {
 
   await page.goto(base);
   await shown(page.getByRole('heading', {name: /Sync your skills/}));
+  await page.waitForFunction(() => document.querySelector('.landing-photo')?.naturalWidth > 0);
+  assert.match(await page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), /nursing-team/);
   await shown(page.locator('.public-nav').getByRole('link', {name: 'Find Jobs'}));
   await page.getByLabel('Role, employer, or city').fill('Cebu');
   await page.getByRole('button', {name: 'Search jobs'}).click();
   await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
+  assert.match(await page.locator('.jobs-banner').evaluate((banner) => getComputedStyle(banner).backgroundImage), /nursing-team/);
   await gone(page.getByRole('heading', {name: 'Staff nurse'}));
   await page.getByRole('button', {name: 'Reset', exact: true}).click();
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
@@ -291,6 +294,7 @@ try {
   assert.equal(await visitor.getByText('Sample job', {exact: true}).count(), 1);
   await visitor.goto(base + '#cpd');
   await shown(visitor.getByRole('heading', {name: 'Patient Safety and Medication Checks'}));
+  assert.match(await visitor.locator('.cpd-banner').evaluate((banner) => getComputedStyle(banner).backgroundImage), /clinical-learning/);
   assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 4);
   assert.equal(await visitor.locator('#cpd-results a').count(), 0);
   await visitor.getByLabel('Delivery format').selectOption('Hybrid');
