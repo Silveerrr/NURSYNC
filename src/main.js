@@ -771,10 +771,12 @@ async function clickAction(target, id) {
     return go('home');
   }
   if (target === 'profile-to-cv') {
-    if (state.draft && !window.confirm('Replace your unsaved CV fields with your saved profile details?')) return;
-    const document = cvFromProfile(state.profile, state.profile?.data.contact_email || state.session.user.email);
-    document.template = readCV(root.querySelector('form[data-form="cv"]')).template;
-    state.draft = {document, revision: state.cv.revision};
+    if (state.draft && !window.confirm('Replace matching CV fields with your saved profile details?')) return;
+    const document = readCV(root.querySelector('form[data-form="cv"]'));
+    const profile = cvFromProfile(state.profile, state.profile?.data.contact_email || state.session.user.email);
+    const updates = Object.entries(profile.data).filter(([, value]) => value);
+    document.data = {...document.data, ...Object.fromEntries(updates)};
+    state.draft = {document, revision: state.draft?.revision ?? state.cv.revision};
     return render({keepPosition: true});
   }
   if (target === 'reload-cv') {

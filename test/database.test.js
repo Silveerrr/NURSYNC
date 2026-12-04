@@ -23,6 +23,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(publication);
   await db.exec(await readFile(new URL('../supabase/migrations/202612040001_saved_cpd.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040002_executive_cv.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040003_cv_form_sections.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -53,6 +54,9 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await assert.rejects(query('select public.set_cv_sharing(true, false)'), /Save your CV/);
     await query("update public.cvs set data=$1, template='modern'", JSON.stringify({
       name: 'Ada Cruz, RN', email: 'personal@example.test', phone: '09123456789', experience: 'Community nursing',
+      institution: 'Teaching College', technical_skills: 'Clinical charting', languages: 'English and Filipino',
+      recognitions: 'Academic distinction', general_care: 'Vital signs', critical_care: 'Airway assessment',
+      research: 'Patient education study', seminars: 'Infection prevention', leadership: 'Student council',
     }));
     await assert.rejects(query("update public.cvs set data='{\"private\":\"unexpected field\"}'"), /cv_document_fields/);
     await who();
@@ -68,7 +72,10 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.notEqual(card_id, share_id);
     await who();
     const visible = await share(share_id);
-    assert.deepEqual(visible.data, {name: 'Ada Cruz, RN', experience: 'Community nursing'});
+    assert.deepEqual(visible.data, {name: 'Ada Cruz, RN', experience: 'Community nursing',
+      institution: 'Teaching College', technical_skills: 'Clinical charting', languages: 'English and Filipino',
+      recognitions: 'Academic distinction', general_care: 'Vital signs', critical_care: 'Airway assessment',
+      research: 'Patient education study', seminars: 'Infection prevention', leadership: 'Student council'});
     assert.equal(visible.template, 'modern');
     assert.deepEqual(await share(card_id, true), visible);
     assert.equal(await share(card_id), null);

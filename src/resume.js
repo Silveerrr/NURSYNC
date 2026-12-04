@@ -1,9 +1,10 @@
-import {cvFields, documentForSharing, templates} from './model.js';
+import {cvFields, cvGroups, documentForSharing, templates} from './model.js';
 import {action, checkbox, empty, field, heading, html, nav, select, submit} from './ui.js';
 
 export function readCV(form) {
   const fields = new FormData(form);
-  const data = Object.fromEntries(cvFields.map(({name}) => [name, String(fields.get(name) ?? '').trim()]));
+  const data = Object.fromEntries(cvFields.map(({name}) => [name, String(fields.get(name) ?? '').trim()])
+    .filter(([, value]) => value));
   return {data, template: fields.get('template')};
 }
 
@@ -11,42 +12,45 @@ function profilePhoto(photo) {
   return typeof photo === 'string' && photo.length <= 240000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) ? photo : null;
 }
 
-const executiveSections = [
-  ['summary', 'Professional Profile'],
-  ['experience', 'Work Experience'],
-  ['education', 'Education'],
-  ['qualifications', 'Nursing Qualifications'],
-  ['certifications', 'Certifications and Training'],
-];
+const contactFields = cvFields.filter((field) => field.contact);
+
+function cvContacts(data) {
+  return contactFields.map(({name}) => data[name]).filter(Boolean);
+}
+
+function filledSections(data, column) {
+  return cvFields.filter(({name, section}) => section && (!column || column === section) && data[name]);
+}
+
+function htmlSections(data, column) {
+  return filledSections(data, column).map(({name, label}) => `<section><h3>${label}</h3><p>${html(data[name])}</p></section>`).join('');
+}
 
 function executiveDocument(data, photo) {
-  const contacts = [data.phone, data.email, data.location].filter(Boolean);
-  const section = (label, body) => `<section><h3>${label}</h3>${body}</section>`;
+  const contacts = cvContacts(data);
+  const sidebar = htmlSections(data, 'sidebar');
   return `<article class="resume resume-executive">
     ${photo ? `<img class="resume-photo" src="${photo}" alt="Profile photo">` : ''}
     <header class="executive-name"><h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p>${html(data.headline)}</p>` : ''}</header>
-    ${contacts.length || data.skills ? `<div class="executive-sidebar">
-      ${contacts.length ? section('Contact', contacts.map((contact) => `<p>${html(contact)}</p>`).join('')) : ''}
-      ${data.skills ? section('Skills', `<p>${html(data.skills)}</p>`) : ''}
+    ${contacts.length || sidebar ? `<div class="executive-sidebar">
+      ${contacts.length ? `<section><h3>Contact</h3>${contacts.map((contact) => `<p>${html(contact)}</p>`).join('')}</section>` : ''}
+      ${sidebar}
     </div>` : ''}
-    <div class="executive-sections">${executiveSections.filter(([key]) => data[key])
-      .map(([key, label]) => section(label, `<p>${html(data[key])}</p>`)).join('')}</div>
+    <div class="executive-sections">${htmlSections(data, 'main')}</div>
   </article>`;
 }
 
 export function cvDocument({data, template, photo}) {
   const image = profilePhoto(photo);
   if (template === 'executive') return executiveDocument(data, image);
-  const contacts = [data.location, data.email, data.phone].filter(Boolean).map(html).join(' · ');
-  const sections = cvFields.filter(({name, section}) => section && data[name])
-    .map(({name, label}) => `<section><h3>${label}</h3><p>${html(data[name])}</p></section>`).join('');
+  const contacts = cvContacts(data).map(html).join(' · ');
   return `<article class="resume resume-${Object.hasOwn(templates, template) ? template : 'clinical'}">
     <div class="resume-heading">${image ? `<img class="resume-photo" src="${image}" alt="Profile photo">` : ''}
       <h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p class="resume-headline">${html(data.headline)}</p>` : ''}
       ${contacts ? `<p class="resume-contact">${contacts}</p>` : ''}</div>
-    <div class="resume-sections">${sections}</div>
+    <div class="resume-sections">${htmlSections(data)}</div>
   </article>`;
 }
 
@@ -57,7 +61,9 @@ export function cvPage(document, authenticated, cloudReady, revision) {
       <section class="card"><form data-form="cv" data-revision="${revision ?? ''}">
         ${select('template', 'Template', Object.entries(templates), document.template)}
         ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
-        ${cvFields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}
+        ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
+          ${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}
+        </fieldset>`).join('')}
         <div class="actions">${authenticated ? submit('Save CV') : ''}
           ${action('download-cv', 'Download PDF', '', 'secondary')}
           ${authenticated ? action('reload-cv', 'Reload saved CV', '', 'outline') : ''}
@@ -121,13 +127,12 @@ function executivePdf(data, portrait) {
     {canvas: [{type: 'line', x1: 0, y1: 0, x2: sidebar ? 146 : 369, y2: 0, lineWidth: 1.25}], margin: [0, 4, 0, 8]},
     {stack: body, margin: [0, 0, 0, 14]},
   ];
-  const contacts = [data.phone, data.email, data.location].filter(Boolean);
+  const contacts = cvContacts(data);
   const sidebar = [
     ...(contacts.length ? section('Contact', contacts.map((text) => ({text, margin: [0, 0, 0, 5]})), true) : []),
-    ...(data.skills ? section('Skills', [{text: data.skills}], true) : []),
+    ...filledSections(data, 'sidebar').flatMap(({name, label}) => section(label, [{text: data[name]}], true)),
   ];
-  const main = executiveSections.filter(([key]) => data[key])
-    .flatMap(([key, label]) => section(label, [{text: data[key]}]));
+  const main = filledSections(data, 'main').flatMap(({name, label}) => section(label, [{text: data[name]}]));
   return {
     info: {title: `${data.name} · CV`},
     pageSize: 'A4',
@@ -178,8 +183,8 @@ export function pdfDefinition({data, template, photo}, portrait) {
   const classic = template === 'classic';
   const modern = template === 'modern';
   const accent = classic ? '#273449' : modern ? '#294B80' : '#075B55';
-  const contact = [data.location, data.email, data.phone].filter(Boolean).join('  ·  ');
-  const sections = cvFields.filter(({name, section}) => section && data[name]).flatMap(({name, label}) => [
+  const contact = cvContacts(data).join('  ·  ');
+  const sections = filledSections(data).flatMap(({name, label}) => [
     {text: label, style: 'section', headlineLevel: 2},
     {text: data[name], margin: [0, 0, 0, 10]},
   ]);

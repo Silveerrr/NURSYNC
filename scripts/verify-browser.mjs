@@ -231,8 +231,27 @@ try {
   await page.getByRole('button', {name: 'Log in'}).click();
   await page.getByLabel('Template').selectOption('executive');
   await page.getByLabel('Clinical and work experience').fill('Staff Nurse\nTeaching Clinic\nCoordinated patient intake and care plans.');
-  await page.getByLabel('Education', {exact: true}).fill('Bachelor of Science in Nursing');
-  await page.getByLabel('Skills', {exact: true}).fill('Triage\nPatient education');
+  await page.getByLabel('Educational background').fill('Bachelor of Science in Nursing');
+  await page.getByLabel('Professional skills', {exact: true}).fill('Triage\nPatient education');
+  const extraCVFields = [
+    ['School or current institution', 'Teaching College'],
+    ['Technical skills', 'Clinical charting'],
+    ['Languages', 'English and Filipino'],
+    ['Academic recognitions', 'Academic distinction'],
+    ['General patient care', 'Vital signs'],
+    ['Critical patient care', 'Airway assessment'],
+    ['Research involvement', 'Patient education study'],
+    ['Seminars attended', 'Infection prevention'],
+    ['Leadership and organizational involvement', 'Student council'],
+  ];
+  for (const [label, value] of extraCVFields) {
+    await page.getByLabel(label, {exact: true}).fill(value);
+    await shown(page.locator('#cv-preview').getByText(value, {exact: true}));
+  }
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', {name: 'Fill from nurse profile'}).click();
+  await shown(page.locator('#cv-preview').getByText('BLS, Triage', {exact: true}));
+  assert.equal(await page.getByLabel('Leadership and organizational involvement').inputValue(), 'Student council');
   await shown(page.locator('#cv-preview .resume-executive .executive-sidebar'));
   await page.waitForFunction(() => document.querySelector('#cv-preview .resume-photo')?.naturalWidth > 0);
   const photoPdfPending = page.waitForEvent('download');
@@ -274,6 +293,7 @@ try {
   await visitor.goto(base + '?cv=' + shareId);
   await shown(visitor.getByRole('heading', {name: 'Ada Cruz, RN'}));
   await shown(visitor.locator('.resume-executive .executive-sections'));
+  await shown(visitor.getByText('Patient education study', {exact: true}));
   await gone(visitor.getByText('private@example.test'));
   await gone(visitor.locator('.resume-photo'));
   await page.getByRole('link', {name: 'Edit CV', exact: true}).click();

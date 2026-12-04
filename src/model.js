@@ -5,19 +5,42 @@ export const templates = {
   executive: 'Executive',
 };
 
-export const cvFields = [
-  {name: 'name', label: 'Full name and credentials', max: 150, required: true},
-  {name: 'headline', label: 'Professional headline', max: 150},
-  {name: 'location', label: 'City or region', max: 150},
-  {name: 'email', label: 'Professional email', type: 'email', max: 254},
-  {name: 'phone', label: 'Phone number', type: 'tel', max: 60},
-  {name: 'summary', label: 'Professional summary', type: 'textarea', max: 1200, section: true},
-  {name: 'education', label: 'Education', type: 'textarea', max: 1800, section: true},
-  {name: 'qualifications', label: 'Nursing qualifications', type: 'textarea', max: 1500, section: true},
-  {name: 'experience', label: 'Clinical and work experience', type: 'textarea', max: 4000, section: true},
-  {name: 'skills', label: 'Skills', type: 'textarea', max: 1500, section: true},
-  {name: 'certifications', label: 'Certifications and training', type: 'textarea', max: 1800, section: true},
+export const cvGroups = [
+  {title: 'Contact and identity', fields: [
+    {name: 'name', label: 'Full name and credentials', max: 150, required: true},
+    {name: 'headline', label: 'Professional headline', max: 150},
+    {name: 'phone', label: 'Phone number', type: 'tel', max: 60, contact: true, private: true},
+    {name: 'email', label: 'Professional email', type: 'email', max: 254, contact: true, private: true},
+    {name: 'location', label: 'City, province, or region', max: 150, contact: true},
+    {name: 'institution', label: 'School or current institution', max: 180, contact: true},
+  ]},
+  {title: 'Skills and languages', fields: [
+    {name: 'skills', label: 'Professional skills', type: 'textarea', max: 1500, section: 'sidebar'},
+    {name: 'technical_skills', label: 'Technical skills', type: 'textarea', max: 1500, section: 'sidebar'},
+    {name: 'languages', label: 'Languages', type: 'textarea', max: 600, section: 'sidebar', placeholder: 'Language and proficiency, one per line'},
+  ]},
+  {title: 'Profile and education', fields: [
+    {name: 'summary', label: 'Professional summary', type: 'textarea', max: 1200, section: 'main'},
+    {name: 'education', label: 'Educational background', type: 'textarea', max: 1800, section: 'main', placeholder: 'Institution, program or degree, and dates'},
+    {name: 'recognitions', label: 'Academic recognitions', type: 'textarea', max: 1800, section: 'main', placeholder: 'Award or honor, institution, and year'},
+  ]},
+  {title: 'Clinical competencies and experience', fields: [
+    {name: 'general_care', label: 'General patient care', type: 'textarea', max: 1800, section: 'main', placeholder: 'Competencies in assessment, monitoring, and general care'},
+    {name: 'critical_care', label: 'Critical patient care', type: 'textarea', max: 1800, section: 'main', placeholder: 'Competencies in emergency or critical care'},
+    {name: 'experience', label: 'Clinical and work experience', type: 'textarea', max: 4000, section: 'main', placeholder: 'Unit or role, facility, dates, and responsibilities'},
+  ]},
+  {title: 'Research, seminars, and leadership', fields: [
+    {name: 'research', label: 'Research involvement', type: 'textarea', max: 1800, section: 'main', placeholder: 'Study or presentation title, your role, and date'},
+    {name: 'seminars', label: 'Seminars attended', type: 'textarea', max: 1800, section: 'main', placeholder: 'Seminar title, organizer, and date'},
+    {name: 'leadership', label: 'Leadership and organizational involvement', type: 'textarea', max: 1800, section: 'main', placeholder: 'Organization or activity, role, and dates'},
+  ]},
+  {title: 'Qualifications and certifications', fields: [
+    {name: 'qualifications', label: 'Nursing qualifications', type: 'textarea', max: 1500, section: 'main'},
+    {name: 'certifications', label: 'Certifications and training', type: 'textarea', max: 1800, section: 'main'},
+  ]},
 ];
+
+export const cvFields = cvGroups.flatMap(({fields}) => fields);
 
 export const applicationStatuses = {
   submitted: 'Submitted',
@@ -58,7 +81,7 @@ export function browserUrl(origin, path, kind, token) {
 }
 
 export function documentForSharing(cv) {
-  const fields = cvFields.filter(({name}) => cv.share_contacts || !['email', 'phone'].includes(name));
+  const fields = cvFields.filter((field) => cv.share_contacts || !field.private);
   const data = Object.fromEntries(fields.map(({name}) => [name, cv.data[name]]).filter(([, value]) => typeof value === 'string'));
   return {data, template: cv.template};
 }

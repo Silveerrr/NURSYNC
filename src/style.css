@@ -162,6 +162,9 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .qr { display: grid; gap: .55rem; justify-items: start; margin-top: 1rem; }
 .qr img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
 [data-form="cv"] > button { margin-bottom: .9rem; }
+.cv-fields { border: 0; min-inline-size: 0; padding: 0; margin: 0 0 .85rem; }
+.cv-fields legend { width: 100%; padding: 0 0 .35rem; margin-bottom: .65rem; border-bottom: 1px solid var(--line); font-weight: 750; }
+.cv-fields .field:last-child { margin-bottom: 0; }
 .resume {
   color: #202b2a; background: white; border: 1px solid #d4e5e0; border-radius: .6rem;
   padding: clamp(1.1rem, 2vw, 2rem); overflow-wrap: anywhere;
@@ -198,6 +201,7 @@ textarea { min-height: 6.2rem; resize: vertical; }
   margin: 0 0 .5rem; padding-bottom: .35rem; border-bottom: 2px solid #191b20;
   color: #191b20; text-transform: uppercase; letter-spacing: .01em;
 }
+.resume-executive .executive-sidebar h3 { font-size: .85rem; }
 .resume-executive p:last-child { margin-bottom: 0; }
 @media (max-width: 440px) {
   .resume-executive { grid-template-areas: "portrait identity" "sidebar sidebar" "sections sections"; }
