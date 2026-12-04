@@ -30,6 +30,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040007_catalog_listings.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040008_external_job_applications.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040009_career_workspace.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040010_admin_nurse_names.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -50,6 +51,19 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   }
   assert.equal((await one('select role from public.members where id=$1', ids.nurse)).role, 'nurse');
   await query("update public.members set role = 'admin' where id = $1", ids.admin);
+
+  await t.test('Admin account directory returns nurse names only to active administrators', async () => {
+    const directory = (members) => rows('select * from public.admin_nurse_names($1::uuid[])', members);
+    await who('admin');
+    assert.deepEqual(await directory([ids.nurse, ids.employer]), [{id: ids.nurse, name: 'nurse'}]);
+    assert.deepEqual(await rows('select * from public.profiles where id=$1', ids.nurse), []);
+    await who('nurse');
+    assert.deepEqual(await directory([ids.stranger]), []);
+    await who('employer');
+    assert.deepEqual(await directory([ids.nurse]), []);
+    await who();
+    await assert.rejects(directory([ids.nurse]), /permission denied/);
+  });
 
   await t.test('Calendar entries and activity are private and due reminders are deduplicated', async () => {
     await who('stranger');

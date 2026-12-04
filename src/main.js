@@ -248,6 +248,16 @@ async function jobLeadsQuery() {
 }
 const savedQuery = () => result(table('saved_jobs').select('job_id'));
 const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
+async function adminAccountsQuery() {
+  const members = await result(table('members').select('*,profiles(name,data)').neq('role', 'admin').order('created_at', {ascending: false}));
+  const nurseIds = members.filter(({role}) => role === 'nurse').map(({id}) => id);
+  if (!nurseIds.length) return members;
+  const response = await requireCloud().rpc('admin_nurse_names', {nurse_ids: nurseIds});
+  if (response.error?.code === 'PGRST202') return members;
+  const names = new Map((await result(response)).map(({id, name}) => [id, name]));
+  return members.map((member) => ({...member, nurseName: names.get(member.id)}));
+}
+
 async function externalApplicationsQuery(keysOnly = false) {
   const query = table('external_job_applications').select(keysOnly ? 'listing_key' : '*');
   const response = await (keysOnly ? query : query.order('created_at', {ascending: false}));
@@ -425,7 +435,7 @@ async function getPage(page, params, renderId) {
   if (page === 'admin') {
     if (!allowed('admin')) return accountGate('Admin Dashboard', 'admin');
     return adminPage(...await Promise.all([
-      result(table('members').select('*,profiles(name,data)').neq('role', 'admin').order('created_at', {ascending: false})),
+      adminAccountsQuery(),
       result(table('jobs').select('*').in('status', ['pending', 'published']).order('created_at', {ascending: false})),
       result(table('cpd_listings').select('*').order('start_date')),
       result(table('tickets').select('*').order('created_at', {ascending: false})),

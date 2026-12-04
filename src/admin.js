@@ -5,7 +5,9 @@ function memberCard(member) {
   const profile = member.profiles ?? {};
   const employer = member.role === 'employer';
   const website = safeUrl(profile.data?.website);
-  return `<details class="row"><summary>${html(profile.data?.organization || profile.name || member.id)}
+  const displayName = employer ? (profile.data?.organization || profile.name || member.id)
+    : (member.nurseName || profile.name || 'Unnamed nurse');
+  return `<details class="row"><summary>${html(displayName)}
     · ${stateLabel(member.role)}${member.suspended ? ' · Suspended' : ''}</summary>
     <p class="muted">Account ID ${member.id} · Joined ${dateLabel(member.created_at)}</p>
     ${employer ? `<p>Employer verification ${badge(stateLabel(member.employer_status))}</p>
