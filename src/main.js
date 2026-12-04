@@ -29,7 +29,7 @@ const primary = [
 
 const state = {
   session: null,
-  sidebarOpen: false,
+  sidebarMode: '',
   member: null,
   draft: null,
   recovery: false,
@@ -129,22 +129,23 @@ function navigation(links, page) {
 function shell(page, content) {
   const personal = workspaceLinks(state.member);
   const layout = !state.session ? 'public-shell' : state.member?.role === 'nurse' ? 'nurse-shell' : '';
-  const sidebarOpen = !!state.session && state.sidebarOpen;
+  const sidebarOpen = !!state.session && Boolean(state.sidebarMode);
   const jobsBoard = page === 'jobs' || (page === 'home' && state.member?.role === 'nurse' && !state.member.suspended);
   const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
     : `${nav('login', 'Log in', 'outline desktop-login')}${nav('signup', 'Sign up')}`;
   const mobileItems = state.session ? [...primary, ...personal] : [...primary, ['login', 'Log in']];
-  root.innerHTML = `<div class="app-shell ${layout}${sidebarOpen ? ' sidebar-open' : ''}">
-    <aside id="desktop-sidebar" class="sidebar"${sidebarOpen ? '' : ' hidden'}>${brand}
+  root.innerHTML = `<div class="app-shell ${layout}">
+    <aside id="desktop-sidebar" class="sidebar"${sidebarOpen ? '' : ' hidden'}>
       <nav aria-label="Main navigation">${navigation(primary, page)}</nav>
       ${personal.length ? `<nav class="workspace-nav" aria-label="Account navigation">${navigation(personal, page)}</nav>` : ''}
       <div class="sidebar-footer">Sync Your Skills.<br>Build Your Future.</div>
     </aside>
     <div class="workspace">
-      <header class="topbar"><div class="mobile-brand">${brand}</div>
+      <header class="topbar"><div class="topbar-leading">
+        ${state.session ? `<button class="button outline sidebar-toggle" type="button" data-action="sidebar" aria-label="${sidebarOpen ? 'Close sidebar' : 'Open sidebar'}" aria-expanded="${sidebarOpen}" aria-controls="desktop-sidebar"><span aria-hidden="true"></span></button>` : ''}
+        <div class="mobile-brand">${brand}</div></div>
         <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
         <div class="actions top-actions">
-          ${state.session ? `<button class="button outline sidebar-toggle" type="button" data-action="sidebar" aria-expanded="${sidebarOpen}" aria-controls="desktop-sidebar">${sidebarOpen ? 'Close sidebar' : 'Open sidebar'}</button>` : ''}
           ${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
         </div>
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
@@ -530,7 +531,7 @@ async function updateAuth(action, form, data) {
 }
 
 function clearAccount() {
-  state.sidebarOpen = false;
+  state.sidebarMode = '';
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
   Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
@@ -862,16 +863,55 @@ function setMobileMenu(open, restoreFocus = false) {
   if (restoreFocus) toggle.focus({preventScroll: true});
 }
 
-function setSidebar(open) {
+function setSidebar(mode, focus = false) {
   const sidebar = document.getElementById('desktop-sidebar');
   const toggle = root.querySelector('[data-action="sidebar"]');
-  state.sidebarOpen = open;
-  root.querySelector('.app-shell').classList.toggle('sidebar-open', open);
+  const open = Boolean(mode);
+  state.sidebarMode = mode;
   sidebar.hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
-  toggle.textContent = open ? 'Close sidebar' : 'Open sidebar';
-  if (open) (sidebar.querySelector('[aria-current="page"]') ?? sidebar.querySelector('nav a'))?.focus({preventScroll: true});
-  else toggle.focus({preventScroll: true});
+  toggle.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
+  if (focus) {
+    const next = open ? sidebar.querySelector('[aria-current="page"]') ?? sidebar.querySelector('nav a') : toggle;
+    next?.focus({preventScroll: true});
+  }
+}
+
+function bindSidebarHover() {
+  const supportsHover = matchMedia('(min-width: 901px) and (any-hover: hover) and (any-pointer: fine)');
+  let atEdge = false;
+  let closeTimer;
+  window.addEventListener('pointermove', (event) => {
+    if (!supportsHover.matches || event.pointerType !== 'mouse' || event.buttons || !state.session) return;
+    const nearEdge = event.clientX <= 12;
+    const enteredEdge = nearEdge && !atEdge;
+    atEdge = nearEdge;
+    if (state.sidebarMode === '' && enteredEdge) setSidebar('hover');
+    if (state.sidebarMode !== 'hover') return;
+    const sidebar = document.getElementById('desktop-sidebar');
+    if (event.clientX <= sidebar.offsetWidth + 8) {
+      clearTimeout(closeTimer);
+      closeTimer = undefined;
+    } else if (!closeTimer) {
+      closeTimer = setTimeout(() => {
+        closeTimer = undefined;
+        if (state.sidebarMode === 'hover' && !sidebar.contains(document.activeElement)) setSidebar('');
+      }, 180);
+    }
+  });
+  document.documentElement.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    atEdge = false;
+    if (state.sidebarMode === 'hover' && !document.getElementById('desktop-sidebar').contains(document.activeElement)) {
+      setSidebar('');
+    }
+  });
+  supportsHover.addEventListener('change', () => {
+    atEdge = false;
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+    if (state.sidebarMode === 'hover') setSidebar('');
+  });
 }
 
 function bindSwipeCards(container) {
@@ -911,6 +951,11 @@ function bindSwipeCards(container) {
 }
 
 async function handleClick(event) {
+  if (state.sidebarMode) {
+    const sidebarLink = event.target.closest('#desktop-sidebar a');
+    if (sidebarLink) setSidebar('', sidebarLink.hash === location.hash);
+    else if (!event.target.closest('#desktop-sidebar, [data-action="sidebar"]')) setSidebar('');
+  }
   const mobileLink = event.target.closest('#mobile-menu a');
   if (mobileLink) {
     setMobileMenu(false, mobileLink.hash === location.hash);
@@ -926,7 +971,7 @@ async function handleClick(event) {
     return;
   }
   if (target === 'sidebar') {
-    setSidebar(!state.sidebarOpen);
+    setSidebar(state.sidebarMode ? '' : 'pinned', true);
     return;
   }
   button.disabled = true;
@@ -947,6 +992,7 @@ async function initialize() {
   if (hasShare) return initializeShared();
   playIntro();
   bindSwipeCards(root);
+  bindSidebarHover();
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleInput);
@@ -964,7 +1010,7 @@ async function initialize() {
       setMobileMenu(false, true);
     } else if (document.getElementById('desktop-sidebar')?.getClientRects().length) {
       event.preventDefault();
-      setSidebar(false);
+      setSidebar('', true);
     }
   });
   document.querySelector('.skip').addEventListener('click', (event) => {
@@ -973,6 +1019,7 @@ async function initialize() {
   });
   window.addEventListener('hashchange', () => {
     state.cardOperation?.abort();
+    if (state.sidebarMode) setSidebar('');
     void render({focus: true});
   });
   if (cloud) {

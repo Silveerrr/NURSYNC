@@ -46,9 +46,9 @@ p { margin: 0 0 .75rem; }
 .skip:focus { transform: translateY(0); }
 .app-shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
 .sidebar {
-  position: sticky; top: 0; height: 100vh; overflow-y: auto;
-  display: flex; flex-direction: column; padding: 1.7rem 1rem 1rem;
-  background: white; border-right: 1px solid var(--line);
+  position: fixed; inset: 4.25rem auto 0 0; z-index: 4; width: 240px; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 1rem; background: white;
+  border-right: 1px solid var(--line); box-shadow: var(--shadow);
 }
 .brand { display: inline-flex; align-items: center; gap: .4rem; }
 .brand-mark { width: 2.75rem; height: auto; }
@@ -75,7 +75,6 @@ p { margin: 0 0 .75rem; }
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .brand-intro { display: none; } }
-.sidebar .brand { margin: 0 .55rem 1.9rem; }
 .sidebar nav { display: grid; gap: .22rem; }
 .sidebar nav a, #mobile-menu a {
   display: block; padding: .6rem .8rem; border-radius: .55rem;
@@ -91,6 +90,7 @@ p { margin: 0 0 .75rem; }
   background: rgb(255 255 255 / 94%); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px);
 }
 .workspace-label { color: var(--muted); font-size: .92rem; font-weight: 650; }
+.topbar-leading { display: flex; align-items: center; gap: .65rem; }
 .mobile-brand, .topbar .menu-button, .topbar .sidebar-toggle, #mobile-menu { display: none; }
 .content { width: 100%; max-width: 1210px; flex: 1; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem); }
 .content:focus { outline: none; }
@@ -283,13 +283,23 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .public-nav { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .15rem 1.25rem; padding-top: .35rem; border-top: 1px solid var(--line); }
 .public-nav a { padding: .45rem 0; text-decoration: none; font-weight: 650; }
 .public-nav a[aria-current], .public-nav a:hover { text-decoration: underline; }
-.nurse-shell .sidebar { padding-inline: .65rem; }
+.nurse-shell .sidebar { width: 176px; padding-inline: .65rem; }
 .nurse-shell .sidebar nav a { padding-inline: .55rem; }
-.nurse-shell .sidebar .brand { margin-inline: .25rem; }
 @media (min-width: 901px) {
-  .app-shell.sidebar-open { grid-template-columns: 240px minmax(0, 1fr); }
-  .nurse-shell.sidebar-open { grid-template-columns: 176px minmax(0, 1fr); }
-  .app-shell:not(.sidebar-open) .mobile-brand, .topbar .sidebar-toggle { display: inline-flex; }
+  .app-shell:not(.public-shell) .topbar { padding-inline-start: clamp(.75rem, 1.5vw, 1.5rem); }
+  .topbar .mobile-brand, .topbar .sidebar-toggle { display: inline-flex; }
+  .topbar .sidebar-toggle { padding: 0; width: 44px; min-height: 44px; }
+  .sidebar-toggle span {
+    width: 18px; height: 2px; border-radius: 1px; background: currentColor;
+    box-shadow: 0 -6px currentColor, 0 6px currentColor;
+  }
+  .sidebar-toggle[aria-expanded="true"] { background: var(--mint); }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .sidebar { animation: sidebar-enter .18s ease-out both; }
+  @keyframes sidebar-enter {
+    from { transform: translateX(-100%); }
+  }
 }
 
 .public-landing { background: var(--mint); border: 1px solid var(--line); border-radius: 1.3rem; padding: clamp(1.25rem, 4vw, 3rem); }
