@@ -118,7 +118,7 @@ where id = 'REPLACE-WITH-THE-VERIFIED-AUTH-USER-UUID' and role = 'nurse';
 
 1. Request a Philippines API key through [Jooble’s Philippines API form](https://ph.jooble.org/api/about). Enter the public NURSYNC site when asked for the website. Review the terms supplied for your API access, including the use of short-lived cached search results.
 2. In Vercel, open NURSYNC’s **Environment Variables** and add `JOOBLE_API_KEY` as a **Secret** for **Production**. Paste the key from Jooble and redeploy. The server function reads this variable directly.
-3. Open **Find Jobs** and check **Nursing jobs from Jooble**. The pilot loads one page of Philippine nursing results, links each listing to Jooble, and caches the response on Vercel for up to an hour. The size and freshness of this catalog depend on Jooble’s results. [Jooble API documentation](https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation)
+3. Open **Find Jobs** and check **Nursing jobs from Jooble**. NURSYNC combines two pages of general nursing results with searches for registered nurses and specialty roles. Vercel caches full responses for up to four hours and partial responses for up to two hours to reduce API usage. The size of the feed depends on Jooble’s results. [Jooble API documentation](https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation)
 
 ## Photo credits
 
