@@ -1,4 +1,5 @@
 import {config} from './data.js';
+import {alertKind, alertTitle, soundEnabled} from './feedback.js';
 import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
 import {coursePhoto} from './listing-photos.js';
@@ -185,9 +186,11 @@ export function alertsPage(notifications, params) {
   const category = params.get('category') ?? '';
   const unread = params.get('status') === 'unread';
   const search = (params.get('search') ?? '').slice(0, 120);
-  const categoryOf = (entry) => entry.category === 'calendar' ? 'calendar' : entry.message.startsWith('Interview invitation') ? 'interview' : 'application';
+  const categoryOf = (entry) => ['declined','hired'].includes(alertKind(entry)) ? 'application' : alertKind(entry);
   const rows = notifications.filter((entry) => (!unread || !entry.read) && (!category || categoryOf(entry) === category)
     && [entry.message, entry.detail].join(' ').toLowerCase().includes(search.toLowerCase()));
+  const opened = params.get('open');
+  if (opened) rows.sort((a,b) => Number(b.id === opened) - Number(a.id === opened));
   const page = Math.min(Math.max(1, Number.parseInt(params.get('page'), 10) || 1), Math.max(1, Math.ceil(rows.length / 20)));
   const link = (number) => 'alerts?' + new URLSearchParams({page: String(number), search, category, status: unread ? 'unread' : ''});
   return heading('Notifications', '', `<div class="actions">${nav('settings', 'Preferences', 'outline')}
@@ -198,13 +201,15 @@ export function alertsPage(notifications, params) {
       ${submit('Apply filters')}</form>`
     + (rows.length ? rows.slice((page - 1) * 20, page * 20).map((entry) => {
       const kind = categoryOf(entry);
-      return `<section class="card listing">
-        <div><h2>${kind === 'calendar' ? 'Calendar reminder' : kind === 'interview' ? 'Interview invitation' : 'Application update'}</h2>
+      const decision = alertKind(entry);
+      return `<section class="card notification-row">
+        <div><h2><button type="button" class="notification-title" data-action="open-alert" data-id="${html(decision + '/' + entry.id)}">
+          ${decision === 'declined' ? '<span class="notification-declined" aria-hidden="true">×</span> ' : ''}${alertTitle(entry)}</button></h2>
           <p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p>
           ${entry.detail ? `<p class="prose">${html(entry.detail)}</p>` : ''}<p class="muted">${dateLabel(entry.created_at, true)}</p></div>
-        <div class="actions">${kind === 'calendar' ? nav('calendar?view=agenda', 'View calendar', 'outline')
+        <div class="actions notification-actions">${kind === 'calendar' ? nav('calendar?view=agenda', 'View calendar', 'outline')
           : nav(kind === 'interview' ? 'applications?status=interview' : 'applications', 'View applications', 'outline')}
-          ${entry.read ? '' : action('read-alert', 'Mark as read', entry.id)}
+          ${entry.read ? '<span class="notification-read">Read</span>' : action('read-alert', 'Mark as read', entry.id)}
           ${action('dismiss-alert', 'Delete notification', entry.id, 'outline')}</div></section>`;
     }).join('') : empty(notifications.length ? 'No notifications match these filters.' : 'You’re all caught up.'))
     + `<div class="actions">${page > 1 ? nav(link(page - 1), 'Previous page', 'outline') : ''}
@@ -220,6 +225,7 @@ export function settingsPage(member, user, cv) {
       ${member.role === 'nurse' ? `<h2 class="spaced">Notifications</h2><form data-form="preferences">
         ${checkbox('notify', 'Show in-app updates for application status changes', member.notify_applications)}
         <p class="muted">Interview invitations always appear in your notifications.</p>${submit('Save preferences')}
+        ${action('toggle-sounds',soundEnabled() ? 'Turn sounds off' : 'Turn sounds on','','outline')}
       </form>` : ''}</section>
     <section class="card"><h2>Change password</h2><form data-form="password">
       ${field('current', 'Current password', '', {type: 'password', max: 128, required: true, autocomplete: 'current-password'})}

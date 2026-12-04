@@ -16,6 +16,7 @@ function listing(job) {
     return {
       title: text(job.title, 160), company: text(job.company, 160),
       location: text(job.location, 160), salary: text(job.salary, 100), link: link.href,
+      summary: text(typeof job.snippet === 'string' ? job.snippet.replace(/<[^>]*>/g, ' ') : '', 700),
     };
   } catch {
     return null;

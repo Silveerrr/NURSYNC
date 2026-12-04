@@ -2,11 +2,13 @@ import './style.css';
 import brandMark from './assets/nursync-mark.png';
 import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
+import {alertKind, alertTitle, celebrateHire, playSound, setSound, soundEnabled, unlockSound} from './feedback.js';
 import {jobEditorPage, jobEditorPreview, jobListingsPage, listingEditorData, listingPayload} from './job-listing.js';
+import {cardOrder, hasPlus, membershipPage, purchaseAdmin} from './membership.js';
 import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
-import {browserUrl, cvFromProfile, isToken, manilaDate, matchJobs, profileFieldsFromCV, safeUrl} from './model.js';
+import {browserUrl, cvFromProfile, isToken, manilaDate, matchExternalJobs, matchJobs, profileFieldsFromCV, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
 import {applicationDecisionMessages, applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
@@ -22,11 +24,12 @@ const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'conf
 const routes = new Set([
   'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
   'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'cpd-swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
-  'calendar', 'activity', 'insights', 'job-editor', 'job-listings', 'recruitment-calendar',
+  'calendar', 'activity', 'insights', 'job-editor', 'job-listings', 'recruitment-calendar', 'subscription', 'purchases',
 ]);
 const swipeRoutes = new Set(['swipe', 'cpd-swipe']);
 const decisionDrafts = new WeakMap();
 const jobEditors = new WeakMap();
+const cvPhotoUploads = new WeakMap();
 const primary = [
   ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
   ['cpd', 'CPD Finder'], ['career', 'Career Hub'], ['faq', 'FAQ'], ['contact', 'Contact Us'],
@@ -63,12 +66,16 @@ const state = {
   view: null,
 };
 let toastTimer;
+let headerAlertTimer;
+let knownAlerts = null;
+let headerAlert = null;
 const workspaceLive = cloud && !hasShare ? liveView(cloud, requestRefresh, 30000) : null;
 
 function notify(message, failure = false) {
   clearTimeout(toastTimer);
   status.textContent = message;
   status.classList.toggle('failure', failure);
+  if (!failure && ['CV saved.','Application submitted.','NFC card link activated.'].includes(message)) playSound(true);
   toastTimer = setTimeout(() => { status.textContent = ''; }, failure ? 9000 : 5500);
 }
 
@@ -95,9 +102,9 @@ function workspaceLinks(member) {
   return [
     ...(member.suspended ? [] : [
       ...(role === 'nurse' ? [['swipe', 'Swipe Jobs'], ['matching', 'Job Matching'], ['applications', 'Applications'],
-        ['calendar', 'Calendar'], ['insights', 'Career Insights'], ['activity', 'Recent Activity'], ['alerts', 'Notifications']] : []),
+        ['calendar', 'Calendar'], ['insights', 'Career Insights'], ['activity', 'Recent Activity'], ['alerts', 'Notifications'], ['subscription','Subscription']] : []),
       ...(role === 'employer' ? [['employer', 'Employer Dashboard'], ['job-listings', 'My Job Listings'], ['recruitment-calendar', 'Recruitment Calendar']] : []),
-      ...(role === 'admin' ? [['admin', 'Admin Dashboard']] : []),
+      ...(role === 'admin' ? [['admin', 'Admin Dashboard'], ['purchases','Subscription and card requests']] : []),
       ['profile', 'My Profile'],
     ]),
     ['settings', 'Settings'],
@@ -144,10 +151,32 @@ function notificationBell() {
   const icon = `<span aria-hidden="true">🔔</span>${state.unreadAlerts ? `<span class="unread-count">${state.unreadAlerts > 99 ? '99+' : state.unreadAlerts}</span>` : ''}`;
   return `<details class="notification-preview"><summary class="button outline notification-link" aria-label="${label}">${icon}</summary>
     <div class="card notification-preview-panel"><h2>Unread notifications</h2>
-      ${state.recentAlerts.length ? `<ul class="career-list">${state.recentAlerts.map(({message, category}) =>
-        `<li><a href="#${category === 'calendar' ? 'calendar?view=agenda' : 'applications'}">${html(message)}</a></li>`).join('')}</ul>`
+      ${state.recentAlerts.length ? `<ul class="career-list">${state.recentAlerts.map((entry) =>
+        `<li><button class="notification-title" type="button" data-action="open-alert" data-id="${html(alertKind(entry) + '/' + entry.id)}">${html(entry.message)}</button></li>`).join('')}</ul>`
         : '<p class="muted">You’re all caught up.</p>'}${nav('alerts', 'View all notifications', 'outline')}</div>
     </details><a class="button outline notification-link notification-mobile" href="#alerts" aria-label="${label}">${icon}</a>`;
+}
+
+function headerAlertMarkup() {
+  return headerAlert ? `<div class="card header-alert" role="status">
+    <button class="button secondary" type="button" data-action="open-alert" data-id="${html(alertKind(headerAlert) + '/' + headerAlert.id)}">${alertTitle(headerAlert)}</button></div>` : '';
+}
+
+function receiveAlerts(entries) {
+  const previous = knownAlerts;
+  knownAlerts = previous ?? new Set();
+  const latest = entries.find((entry) => entry.id && !knownAlerts.has(entry.id));
+  entries.forEach((entry) => { if (entry.id) knownAlerts.add(entry.id); });
+  if (!previous || !latest) return;
+  headerAlert = latest;
+  root.querySelector('.header-alert')?.remove();
+  root.querySelector('.topbar')?.insertAdjacentHTML('beforeend', headerAlertMarkup());
+  playSound();
+  clearTimeout(headerAlertTimer);
+  headerAlertTimer = setTimeout(() => {
+    headerAlert = null;
+    root.querySelector('.header-alert')?.remove();
+  }, 6500);
 }
 
 function shell(page, content) {
@@ -179,6 +208,7 @@ function shell(page, content) {
         </div>
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}${nurse ? desktopAuth : ''}</nav>
+        ${nurse ? headerAlertMarkup() : ''}
       </header>
       <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : page === 'cv' ? ' cv-content' : page === 'jobs' ? ' jobs-content' : page === 'admin' ? ' admin-content' : dashboard || ['calendar', 'insights', 'job-editor', 'job-listings'].includes(page) ? ' career-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
@@ -282,6 +312,8 @@ async function externalApplicationsQuery(keysOnly = false) {
   return response.error?.code === 'PGRST205' ? null : result(response);
 }
 const ownCV = () => my('cvs');
+const purchaseRequests = () => careerRows('purchase_requests', 'created_at', 100);
+const selectedCVPhoto = () => (Object.hasOwn(state.draft ?? {}, 'photoOverride') ? state.draft.photoOverride : state.cv?.photo_override) || state.profile?.photo;
 
 async function careerRows(name, order, limit) {
   const response = await table(name).select('*').order(order, {ascending: name === 'career_events'}).limit(limit);
@@ -294,7 +326,7 @@ async function syncCareerReminders() {
 }
 
 async function unreadNotifications() {
-  const {data, count} = await table('notifications').select('message,category', {count: 'exact'})
+  const {data, count} = await table('notifications').select('id,message,category', {count: 'exact'})
     .eq('read', false).eq('dismissed', false).order('created_at', {ascending: false}).limit(3);
   return {total: count ?? data?.length ?? 0, recent: data ?? []};
 }
@@ -422,24 +454,30 @@ async function getPage(page, params, renderId) {
     const fallback = cvFromProfile(profile, state.session?.user.email);
     const display = state.draft?.document || (cv?.data.name ? cv : fallback);
     if (escapePage(page, renderId)) Object.assign(state, {cv, profile});
-    return cvPage({...display, photo: profile?.photo}, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision);
+    return cvPage({...display, photo: selectedCVPhoto()}, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision, hasPlus(member));
   }
   if (page === 'nfc') {
     if (!allowed('nurse')) return accountGate('My NFC Card', 'nurse');
     const [saved, profile] = await Promise.all([ownCV(), my('profiles', 'id', 'photo')]);
-    const cv = {...saved, profilePhoto: profile?.photo};
+    const cv = {...saved, profilePhoto: saved?.photo_override || profile?.photo};
     if (escapePage(page, renderId)) state.cv = cv;
     const urls = shareLinks(cv);
-    return nfcPage(cv, urls, supportsCardTools(urls.card));
+    return nfcPage(cv, urls, supportsCardTools(urls.card), hasPlus(member)) + cardOrder() + nav('subscription','View purchase requests','outline');
   }
+  if (page === 'subscription') return allowed('nurse')
+    ? membershipPage(member, await purchaseRequests()) : accountGate('Subscription','nurse');
+  if (page === 'purchases') return allowed('admin')
+    ? purchaseAdmin(await purchaseRequests()) : accountGate('Subscription and card requests','admin');
   if (page === 'settings') return member
     ? settingsPage(member, state.session.user, allowed('nurse') ? await ownCV() : null) : accountGate('Account Settings');
   if (page === 'profile') return allowed()
     ? profilePage(await my('profiles'), member, state.session.user.email) : accountGate('My Profile');
   if (page === 'matching') {
     if (!allowed('nurse')) return accountGate('Job Recommendations', 'nurse');
-    const [jobs, profile] = await Promise.all([jobsQuery(), my('profiles')]);
-    return matchesPage(matchJobs(jobs, profile));
+    const [jobs, profile, leads, jooble] = await Promise.all([jobsQuery(), my('profiles'), jobLeadsQuery(), fetchJooble()]);
+    return matchesPage(matchJobs(jobs, profile), matchExternalJobs([
+      ...leads.filter((lead) => !lead.deadline || lead.deadline >= manilaDate()), ...(jooble?.jobs ?? []),
+    ], profile));
   }
   if (page === 'applications') return allowed('nurse')
     ? applicationsPage(...await Promise.all([applicationsQuery(), externalApplicationsQuery()]), params.get('status')) : accountGate('Applications', 'nurse');
@@ -533,7 +571,15 @@ function requestRefresh(announced) {
     return;
   }
   if (deferRefresh()) {
-    if (announced) showUpdate();
+    if (announced) {
+      showUpdate();
+      if (state.member?.role === 'nurse') {
+        const memberId = state.member.id;
+        void unreadNotifications().then(({recent}) => {
+          if (state.member?.id === memberId) receiveAlerts(recent);
+        }).catch(() => {});
+      }
+    }
     return;
   }
   void render({live: true, keepPosition: true});
@@ -581,6 +627,7 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     const content = await getPage(page, params, id);
     const notices = member?.role === 'nurse' && !member.suspended ? await unreadNotifications() : {total: 0, recent: []};
     if (id !== state.renderId) return;
+    if (member?.role === 'nurse') receiveAlerts(notices.recent);
     workspaceLive?.watch(pageBindings(page, member));
     const view = [location.hash, member?.id, member?.role, member?.suspended, JSON.stringify(notices), content];
     if (live && state.view && view.every((entry, index) => entry === state.view[index])) return;
@@ -712,6 +759,9 @@ async function updateAuth(action, form, data) {
 }
 
 function clearAccount() {
+  knownAlerts = null;
+  headerAlert = null;
+  clearTimeout(headerAlertTimer);
   state.viewedJobs.clear();
   state.jobEditorData = null;
   state.sidebarMode = '';
@@ -766,7 +816,10 @@ async function mutate(form, data) {
   }
   if (target === 'cv') {
     if (!state.cv) throw new Error('Sign in as a nurse to save your CV.');
+    await cvPhotoUploads.get(form);
     const document = readCV(form);
+    if (!hasPlus(state.member) && !['clinical','classic'].includes(document.template)) throw new Error('Choose a Free template or activate Plus.');
+    if (Object.hasOwn(state.draft ?? {}, 'photoOverride')) document.photo_override = state.draft.photoOverride;
     if (!document.data.name) throw new Error('Enter your full name before saving your CV.');
     const revision = Number(form.dataset.revision);
     const saved = await result(table('cvs').update(document).eq('id', state.cv.id).eq('revision', revision).select('revision').maybeSingle());
@@ -776,9 +829,19 @@ async function mutate(form, data) {
   }
   if (target === 'sharing') {
     const sharing = {make_visible: !!data.visible, include_contacts: !!data.contacts};
-    if (Object.hasOwn(state.cv, 'share_card_photo')) sharing.include_card_photo = !!data.card_photo;
+    if (form.elements.card_photo) sharing.include_card_photo = !!data.card_photo;
     await rpc('set_cv_sharing', sharing);
     return data.visible ? 'CV sharing is enabled.' : 'Your CV is private.';
+  }
+  if (target === 'purchase-plus' || target === 'purchase-card') {
+    const card = target === 'purchase-card';
+    await rpc('request_purchase',{product:card ? 'card' : 'plus', method:card ? data.method : 'membership',
+      contact_phone:card ? data.phone : '', delivery_address:card && data.method === 'delivery' ? data.address : ''});
+    return 'Request submitted. Check Subscription for updates.';
+  }
+  if (target === 'resolve-purchase') {
+    await rpc('resolve_purchase',{request_id:id,decision:data.decision,team_note:data.note});
+    return 'Purchase request updated.';
   }
   if (target === 'profile') {
     const {name, photo, remove_photo, ...profile} = data;
@@ -942,6 +1005,13 @@ function handleInput(event) {
   if (form.dataset.filter) applyFilter(form);
   if (form.dataset.form) state.edited = true;
   if (form.dataset.form === 'cv') {
+    if (input.name === 'cv_photo' && event.type === 'change') {
+      const file = input.files?.[0];
+      if (file) cvPhotoUploads.set(form, processPhoto(file).then((photo) => {
+        if (form.isConnected && input.files?.[0] === file) setCVPhoto(form, photo);
+      }).catch((error) => notify(error.message, true)));
+      return;
+    }
     const document = readCV(form);
     if (input.name === 'template') {
       form.querySelectorAll('[data-color-template]').forEach((palette) => {
@@ -949,8 +1019,13 @@ function handleInput(event) {
       });
     }
     const revision = form.dataset.revision === '' ? null : Number(form.dataset.revision);
-    state.draft = {document, revision};
-    root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: state.profile?.photo});
+    state.draft = {...state.draft, document, revision};
+    root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: selectedCVPhoto()});
+  }
+  if (form.dataset.form === 'purchase-card' && input.name === 'method') {
+    const delivery = input.value === 'delivery';
+    form.querySelector('[data-delivery-address]').hidden = !delivery;
+    form.elements.address.required = delivery;
   }
   if (form.dataset.form === 'sharing' && input.name === 'card_photo' && event.type === 'change') {
     root.querySelector('#nfc-cv-preview').innerHTML = nfcPreview(state.cv, input.checked);
@@ -975,6 +1050,14 @@ function updateInterview(form) {
     decisionDrafts.set(form, drafts);
   }
   form.dataset.messageStatus = status;
+}
+
+function setCVPhoto(form, photoOverride) {
+  const document = readCV(form);
+  const revision = form.dataset.revision === '' ? null : Number(form.dataset.revision);
+  state.draft = {document, revision, photoOverride};
+  state.edited = true;
+  root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: selectedCVPhoto()});
 }
 
 async function copyField(id) {
@@ -1214,6 +1297,18 @@ async function jobEditorAction(form, target, id) {
 }
 
 async function clickAction(target, id) {
+  if (target === 'toggle-sounds') {
+    setSound(!soundEnabled());
+    return render({keepPosition:true});
+  }
+  if (target === 'open-alert') {
+    const [kind, alertId] = id.split('/');
+    if (!isToken(alertId)) return;
+    await result(table('notifications').update({read:true}).eq('id',alertId));
+    headerAlert = null;
+    if (kind === 'hired') { celebrateHire(); playSound(true); }
+    return go('alerts?open=' + encodeURIComponent(alertId));
+  }
   if (target === 'read-employer-alerts') {
     await result(table('employer_application_alerts').update({read:true}).eq('read', false));
     return render({keepPosition:true});
@@ -1259,7 +1354,16 @@ async function clickAction(target, id) {
     return;
   }
   if (target === 'download-cv') {
-    return downloadCV({...readCV(root.querySelector('form[data-form="cv"]')), photo: state.profile?.photo});
+    const form = root.querySelector('form[data-form="cv"]');
+    await cvPhotoUploads.get(form);
+    const document = readCV(form);
+    if (!hasPlus(state.member) && !['clinical','classic'].includes(document.template)) throw new Error('Choose a Free template or activate Plus.');
+    return downloadCV({...document, photo: selectedCVPhoto()});
+  }
+  if (target === 'reset-cv-photo') {
+    const form = root.querySelector('form[data-form="cv"]');
+    form.elements.cv_photo.value = '';
+    return setCVPhoto(form, null);
   }
   if (target === 'copy') return copyField(id);
   if (target === 'write-card' || target === 'verify-card') return operateCard(target === 'write-card');
@@ -1508,6 +1612,8 @@ async function handleClick(event) {
 async function initialize() {
   if (hasShare) return initializeShared();
   playIntro();
+  document.addEventListener('pointerdown', unlockSound);
+  document.addEventListener('keydown', unlockSound);
   bindSwipeCards(root);
   bindSidebarHover();
   root.addEventListener('submit', handleSubmit);

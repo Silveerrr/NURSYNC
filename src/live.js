@@ -11,6 +11,8 @@ const pageTables = {
   'cpd-swipe': ['cpd_listings', 'saved_cpd'],
   cv: ['cvs', 'profiles'],
   nfc: ['cvs', 'profiles'],
+  subscription: ['purchase_requests'],
+  purchases: ['purchase_requests'],
   profile: ['profiles'],
   settings: ['cvs'],
   contact: ['tickets'],
@@ -35,8 +37,10 @@ export function pageBindings(page, member) {
   if (member.suspended) return [{table: 'members', filter: 'id=eq.' + member.id}];
   return [...new Set(['members', ...tables, ...(member.role === 'nurse' ? ['notifications'] : [])])].flatMap((table) => {
     if (nurseTables.has(table) && member.role !== 'nurse') return [];
-    if (publicTables.has(table) || administrator || (table === 'applications' && member.role === 'employer')) return [{table}];
-    const column = table === 'tickets' ? 'member_id' : table === 'employer_application_alerts' ? 'employer_id' : nurseColumns[table] ?? 'id';
+    if (publicTables.has(table) || administrator || (table === 'purchase_requests' && member.role === 'admin')
+      || (table === 'applications' && member.role === 'employer')) return [{table}];
+    const column = table === 'tickets' ? 'member_id' : table === 'employer_application_alerts' ? 'employer_id'
+      : table === 'purchase_requests' ? 'nurse_id' : nurseColumns[table] ?? 'id';
     return [{table, filter: column + '=eq.' + member.id}];
   });
 }

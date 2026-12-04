@@ -123,6 +123,21 @@ export function matchJobs(jobs, profile) {
   }).filter(({met}) => met > 0).sort((a, b) => b.met / b.total - a.met / a.total || Number(b.locationMatch) - Number(a.locationMatch) || b.met - a.met);
 }
 
+export function matchExternalJobs(jobs, profile) {
+  const normalize = (value) => String(value ?? '').normalize('NFKC').toLowerCase().trim();
+  const skills = [...new Set(normalize(profile?.data?.skills).split(/[,;\n]/).map((part) => part.trim()).filter(Boolean))];
+  const preferred = normalize(profile?.data?.preferred_location);
+  return jobs.flatMap((job) => {
+    const listing = normalize([job.title, job.summary, job.qualifications, job.description].filter(Boolean).join(' '));
+    const matched = skills.filter((skill) => {
+      const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?:$|[^\\p{L}\\p{N}])', 'u').test(listing);
+    });
+    const url = safeUrl(job.link || job.source_url);
+    return url && matched.length ? [{job,url,matched,locationMatch:!!preferred && normalize(job.location).includes(preferred)}] : [];
+  }).sort((a,b) => b.matched.length - a.matched.length || Number(b.locationMatch) - Number(a.locationMatch));
+}
+
 export function manilaDate() {
   return new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
 }

@@ -33,6 +33,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040010_admin_nurse_names.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040011_vacancy_contact_photo_messages.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040012_employer_listing_workspace.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612050001_membership_and_cv_photo.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -45,7 +46,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'career_activity', 'career_events', 'cpd_listings', 'cvs', 'employer_application_alerts', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'career_activity', 'career_events', 'cpd_listings', 'cvs', 'employer_application_alerts', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'purchase_requests', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -53,6 +54,37 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   }
   assert.equal((await one('select role from public.members where id=$1', ids.nurse)).role, 'nurse');
   await query("update public.members set role = 'admin' where id = $1", ids.admin);
+  await query("update public.members set plus_until = now() + interval '1 month' where id=$1",ids.nurse);
+
+  await t.test('Only approved Plus unlocks premium templates and NFC, and delivery data stays private', async () => {
+    await who('stranger');
+    await assert.rejects(query("update public.cvs set template='executive'"),/NURSYNC Plus/);
+    await assert.rejects(query("select public.set_nfc_card('activate')"),/NURSYNC Plus/);
+    const {id} = await one("select public.request_purchase('plus','membership','','') as id");
+    await assert.rejects(query("select public.request_purchase('plus','membership','','')"),/pending request/);
+    await assert.rejects(query("select public.resolve_purchase($1,'confirmed','')",id),/Administrator/);
+    await who('nurse');
+    assert.deepEqual(await rows('select * from public.purchase_requests where id=$1',id),[]);
+    await who('admin');
+    await query("select public.resolve_purchase($1,'message','Payment instructions')",id);
+    assert.equal((await one('select status from public.purchase_requests where id=$1',id)).status,'pending');
+    await query("select public.resolve_purchase($1,'confirmed','Payment received')",id);
+    await who('stranger');
+    await query("update public.cvs set template='executive', data='{\"name\":\"Example Nurse\"}'::jsonb, photo_override='data:image/jpeg;base64,/9j/2Q=='");
+    await query('select public.set_cv_sharing(true,false,true)');
+    const {card} = await one("select public.set_nfc_card('activate') as card");
+    await who();
+    assert.equal((await share(card,true)).photo,'data:image/jpeg;base64,/9j/2Q==');
+    await query('reset role');
+    await query("update public.members set plus_until=now()-interval '1 second' where id=$1",ids.stranger);
+    await who();
+    assert.equal(await share(card,true),null);
+    await who('stranger');
+    const order = await one("select public.request_purchase('card','delivery','09123456789','Sample delivery address') as id");
+    assert.equal((await one('select price_pesos from public.purchase_requests where id=$1',order.id)).price_pesos,149);
+    await who('nurse');
+    assert.deepEqual(await rows('select address from public.purchase_requests where id=$1',order.id),[]);
+  });
 
   await t.test('Admin account directory returns nurse names only to active administrators', async () => {
     const directory = (members) => rows('select * from public.admin_nurse_names($1::uuid[])', members);

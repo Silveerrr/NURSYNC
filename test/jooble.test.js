@@ -30,7 +30,7 @@ test('Jooble combines nursing searches, deduplicates listings and tolerates upst
   const response = await GET(request);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {enabled: true, jobs: [nurse, later, specialist].map(({title, company, link}) => ({
-    title, company, link, location: '', salary: '',
+    title, company, link, location: '', salary: '', summary: '',
   }))});
   assert.equal((await GET(new Request(request.url + '?q=other'))).status, 400);
   const attempted = upstream.mock.calls.map(({arguments: [, options]}) => JSON.parse(options.body));

@@ -138,10 +138,8 @@ function recommendations({profile, cv, matches, applications}) {
 export function dashboardPage(data) {
   const stats = counts(data);
   const firstName = data.profile?.name?.trim().split(/\s+/)[0];
-  const metrics = [['Profile completion', stats.score + '%', 'profile'], ['Job matches', stats.matches, 'matching'],
-    ['Active applications', stats.active, 'applications'], ['Saved jobs', stats.saved, 'jobs?list=saved'],
-    ['External applications', stats.external, 'applications'], ['Interview invitations', stats.interviews, 'calendar?category=interview'],
-    ['Self-recorded CPD units', stats.units, 'calendar?category=cpd']];
+  const metrics = [['Profile completion', stats.score + '%', 'profile'], ['NURSYNC job matches', stats.matches, 'matching'],
+    ['Applications in progress', stats.active + stats.external, 'applications']];
   const upcoming = scheduledEvents(data.events, data.applications).filter((event) => event.status !== 'cancelled' && Date.parse(event.starts_at) > Date.now()).slice(0, 4);
   return `<div class="career-welcome">${heading(firstName ? 'Welcome, ' + html(firstName) : 'Nurse Dashboard', 'Your applications, schedule, and career progress in one place.', nav('jobs', 'Find jobs', 'secondary'))}</div>
     <section class="career-snapshot" aria-labelledby="career-snapshot">

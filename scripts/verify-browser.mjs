@@ -38,6 +38,8 @@ let catalogPublished = true;
 let sourceListings = false;
 let adminMode = false;
 let employerMode = false;
+let nursePlus = true;
+const purchaseRequests = [];
 let postedVacancy;
 let wizardVacancy;
 const listingDrafts = new Map();
@@ -134,10 +136,16 @@ try {
       else throw new Error('Unexpected auth request ' + path);
     } else if (path === '/rest/v1/members') {
       data = new URL(request.url()).searchParams.get('role') === 'neq.admin' ? adminAccounts
-        : [{id, role: adminMode ? 'admin' : employerMode ? 'employer' : 'nurse', notify_applications: true,
+        : [{id, role: adminMode ? 'admin' : employerMode ? 'employer' : 'nurse', notify_applications: true, plus_until:nursePlus ? '2099-01-01T00:00:00Z' : null,
           ...(employerMode ? {employer_status: 'verified', verified_organization: 'Teaching Clinic'} : {})}];
     } else if (path === '/rest/v1/rpc/admin_nurse_names') {
       data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
+    } else if (path === '/rest/v1/purchase_requests') {
+      data = purchaseRequests;
+    } else if (path === '/rest/v1/rpc/request_purchase') {
+      purchaseRequests.push({id:cardId,item:body.product,fulfillment:body.method,price_pesos:149,status:'pending',created_at:days});
+      assert.equal(body.delivery_address,'Sample delivery address');
+      data = cardId;
     } else if (path === '/rest/v1/profiles') {
       if (request.method() === 'PATCH') {
         if (Object.hasOwn(body, 'photo')) photo = body.photo;
@@ -310,17 +318,15 @@ try {
   await page.getByLabel('Full name and credentials').fill('Ada Cruz, RN');
   await page.getByLabel('Professional summary').fill('A bilingual nurse with community experience.');
   await page.getByLabel('Professional email').fill('private@example.test');
-  await page.getByLabel('Template').selectOption('modern');
-  await shown(page.locator('#cv-preview .resume-modern'));
-  await page.getByLabel('Template').selectOption('executive');
-  await shown(page.locator('#cv-preview .resume-executive'));
+  assert.deepEqual(await page.getByLabel('Template').locator('option').evaluateAll((options) => options.map((option) => option.value)), ['clinical','classic']);
+  await page.getByLabel('Template').selectOption('classic');
+  await shown(page.locator('#cv-preview .resume-classic'));
   const pdfPending = page.waitForEvent('download');
   await page.getByRole('button', {name: 'Download PDF'}).click();
   const pdf = await pdfPending;
   assert.equal(pdf.suggestedFilename(), 'Ada-Cruz-RN-CV.pdf');
   const guestPdfBytes = (await readFile(await pdf.path())).toString('latin1');
   assert.ok(guestPdfBytes.startsWith('%PDF-'));
-  assert.match(guestPdfBytes, /\/ShadingType 2/);
   assert.doesNotMatch(guestPdfBytes, /\/Subtype \/Image/);
 
   await page.getByRole('link', {name: 'Log in to save'}).click();
@@ -534,7 +540,7 @@ try {
   await page.locator('#job-leads').getByRole('link', {name: 'Applied · View tracker'}).click();
   await shown(page.getByRole('heading', {name: 'Nurse I', exact: true}));
   await page.getByRole('button', {name: 'Remove from tracker'}).click();
-  await shown(page.getByText('No external applications tracked yet.'));
+  await shown(page.getByText('No applications tracked yet.'));
   sourceListings = false;
   catalogPublished = false;
   await page.goto(base + '#swipe');
@@ -629,18 +635,25 @@ try {
   await notificationBell.click();
   await page.getByRole('button', {name: 'Mark all as read'}).click();
   await shown(page.locator('summary[aria-label="Open notifications, 0 unread"]'));
+  alerts.push({id:cardId,message:'Your application for Staff nurse is now hired',created_at:new Date().toISOString(),read:false});
+  alerts.push({id:'ccccc000-0000-4000-8000-000000000001',message:'Your application for Clinic Nurse is now declined',created_at:new Date().toISOString(),read:false});
+  await change('notifications','INSERT','nurse_id=eq.' + id);
+  await shown(page.locator('.topbar .header-alert'));
+  await shown(page.locator('main .notification-declined'));
+  await page.locator('main').getByRole('button',{name:'You were hired!',exact:true}).click();
+  await shown(page.locator('.hire-confetti'));
   await openSidebar.click();
   await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Home', exact: true}).click();
   await shown(page.getByRole('heading', {name: /Welcome,/}));
   await shown(page.getByRole('heading', {name: 'Career Snapshot'}));
   const snapshot = page.getByRole('region', {name: 'Career Snapshot'});
-  assert.equal(await snapshot.locator('.metric').count(), 7);
+  assert.equal(await snapshot.locator('.metric').count(), 3);
   assert.equal(await snapshot.getByRole('link', {name: 'View career insights'}).getAttribute('href'), '#insights');
   await page.setViewportSize({width: 320, height: 780});
   assert.ok(await snapshot.evaluate((panel) => {
     const grid = panel.querySelector('.career-metrics');
-    const [profile, jobs, applications, saved] = [...grid.children].map((metric) => metric.offsetTop);
-    return grid.scrollWidth <= grid.clientWidth && profile === jobs && jobs === applications && saved > applications;
+    const [profile, jobs, applications] = [...grid.children].map((metric) => metric.offsetTop);
+    return grid.scrollWidth <= grid.clientWidth && profile === jobs && jobs === applications;
   }));
   await page.setViewportSize({width: 1280, height: 720});
   await page.getByRole('link', {name: 'Open calendar'}).click();
@@ -906,6 +919,21 @@ try {
   assert.equal(await page.getByLabel('Full name', {exact: true}).inputValue(), cv.data.name);
   assert.equal(await summary.inputValue(), cv.data.summary);
   assert.equal(nurseProfile.data.summary, 'Ready for community nursing.');
+  await page.goto(base + '#cv');
+  await page.getByLabel('Upload a CV photo').setInputFiles({name:'cv-only.jpg',mimeType:'image/jpeg',buffer:portrait});
+  await page.getByRole('button',{name:'Save CV',exact:true}).click();
+  await shown(page.getByText('CV saved.',{exact:true}));
+  assert.match(cv.photo_override,/^data:image\/jpeg;base64,/);
+  nursePlus = false;
+  await page.goto(base + '#nfc');
+  await shown(page.getByText('Activate NFC with NURSYNC Plus for ₱249 per month.'));
+  await page.getByRole('link',{name:'View subscription',exact:true}).click();
+  await shown(page.getByRole('heading',{name:'Subscription',exact:true}));
+  await page.getByLabel('How to get your card').selectOption('delivery');
+  await page.getByLabel('Contact phone',{exact:true}).fill('09123456789');
+  await page.getByLabel('Delivery address').fill('Sample delivery address');
+  await page.getByRole('button',{name:'Request NFC card',exact:true}).click();
+  await shown(page.getByText('Request submitted. Check Subscription for updates.',{exact:true}));
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');

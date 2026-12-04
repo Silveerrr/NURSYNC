@@ -196,38 +196,40 @@ export function swipePage(jobs, saved, reviewed) {
   });
 }
 
-export function matchesPage(matches) {
+export function matchesPage(matches, externalMatches = []) {
   return heading('Job Recommendations', 'Matches use the skills and years of experience saved in My Profile. Jobs rank by the percentage of criteria you meet, and your preferred location helps break ties.',
     nav('profile', 'Update qualifications', 'secondary'))
-    + (matches.length ? matches.map((match) => vacancyCard(match.job, false, match)).join('')
-      : empty('No current jobs match the skills or experience in your profile.'));
+    + '<h2>NURSYNC vacancies</h2>' + (matches.length ? matches.map((match) => vacancyCard(match.job, false, match)).join('')
+      : empty('No NURSYNC vacancies match the skills or experience in your profile.'))
+    + '<h2>External opportunities</h2><p>Matches use skills mentioned in the available listing text.</p>'
+    + (externalMatches.length ? externalMatches.map(({job,url,matched,locationMatch}) => `<article class="card">
+      <h3>${html(job.title)}</h3><p>${html(job.company)} · ${html(job.location)}</p>
+      <p>Matched skills: ${html(matched.join(', '))}${locationMatch ? ' · Preferred location' : ''}</p>
+      <a class="button outline" href="${html(url)}" target="_blank" rel="noopener noreferrer">Open external listing</a></article>`).join('')
+      : empty('No external listings mention your saved skills.'));
 }
 
 export function applicationsPage(applications, external, status = '') {
   const filtered = Object.hasOwn(applicationStatuses, status);
   if (filtered) applications = applications.filter((item) => item.status === status);
-  return heading('Applications', 'Track your applications and open interview invitations here.')
+  const rows = [...applications, ...(filtered ? [] : (external ?? []))].sort((a,b) => b.created_at.localeCompare(a.created_at));
+  return heading('Applications', 'Track NURSYNC submissions and external applications in one place.')
     + (filtered ? `<p>Showing ${html(applicationStatuses[status].toLowerCase())} applications. ${nav('applications', 'All applications', 'outline')}</p>` : '')
-    + (filtered || external === null ? '' : `<section aria-labelledby="external-applications">
-      <h2 id="external-applications">Applications outside NURSYNC</h2>
-      <p class="muted">After sending your résumé on an external site, use Mark as applied in Find Jobs. These entries are private and tracked by you.</p>
-      ${external.length ? external.map((item) => `<article class="card">
+    + (rows.length ? rows.map((item) => item.listing_key ? `<article class="card">
         <div class="listing"><div><h3>${html(item.title)}</h3>
           <p>${[item.company, item.location, 'Marked ' + dateLabel(item.created_at)].filter(Boolean).map(html).join(' · ')}</p></div>
-          <div>${badge('Applied')}</div></div>
+          <div>${badge('External · Applied')}</div></div>
         <div class="actions">
           ${safeUrl(item.listing_url) ? `<a class="button outline" href="${html(safeUrl(item.listing_url))}" target="_blank" rel="noopener noreferrer">Open original listing</a>` : ''}
           ${action('remove-external-applied', 'Remove from tracker', item.listing_key, 'outline')}
         </div>
-      </article>`).join('') : empty('No external applications tracked yet.')}
-    </section><h2>Applications through NURSYNC</h2>`)
-    + (applications.length ? applications.map((item) => `<section class="card">
+      </article>` : `<section class="card">
       <div class="listing"><div><h2>${html(item.jobs?.title ?? 'Vacancy')}</h2><p>${html(item.jobs?.company)} · Sent ${dateLabel(item.created_at)}</p></div>
       <div>${badge(applicationStatuses[item.status])}</div></div>
       ${decisionNote(item)}${interview(item, Object.hasOwn(item, 'interview_response'))}
       <div class="actions">${nav(vacancyLink(item.job_id), 'View vacancy', 'outline')}
         ${nextApplicationStatuses[item.status] ? action('withdraw', 'Withdraw application', item.id, 'danger') : ''}</div>
-    </section>`).join('') : empty(filtered ? 'No applications have this status.' : 'You have no submitted applications.'));
+    </section>`).join('') : empty(filtered ? 'No applications have this status.' : 'No applications tracked yet.'));
 }
 
 const commonFields = [

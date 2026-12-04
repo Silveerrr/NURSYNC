@@ -81,16 +81,22 @@ function colorControls(template, colors) {
   </details>`;
 }
 
-export function cvPage(document, authenticated, cloudReady, revision) {
+export function cvPage(document, authenticated, cloudReady, revision, plus = false) {
   return heading('CV Creator', 'Edit your nursing CV, choose a template, and see your changes as you type.',
     authenticated ? '' : nav('login?next=cv', 'Log in to save', 'secondary'))
     + `<div class="work-grid cv-grid">
       <section class="card"><form data-form="cv" data-revision="${revision ?? ''}">
         <div class="cv-template-tools">
-          ${select('template', 'Template', Object.entries(templates), document.template)}
+          ${select('template', 'Template', Object.entries(templates).filter(([key]) => plus || ['clinical','classic',document.template].includes(key)), document.template)}
           ${authenticated ? action('profile-to-cv', 'Fill from nurse profile')
             + action('cv-to-profile', 'Copy to My Profile', '', 'outline') : ''}
         </div>
+        ${plus ? '' : `<p class="muted">Free includes Clinical and Classic. ${authenticated ? nav('subscription','See Plus','outline') : ''}</p>`}
+        <fieldset class="cv-fields"><legend>CV photo</legend>
+          <label class="field"><span>Upload a CV photo</span><input name="cv_photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <p class="muted">Your upload takes priority over the profile picture when you preview or download this CV.</p>
+          ${action('reset-cv-photo','Use profile photo','','outline')}
+        </fieldset>
         ${authenticated ? '<p class="muted">Copy shared details between your CV and profile, then save the destination form. Save your CV to update its shared and NFC views.</p>' : ''}
         ${colorControls(document.template, document.data.colors)}
         ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
@@ -111,11 +117,11 @@ export function cvPage(document, authenticated, cloudReady, revision) {
     </div>`;
 }
 
-export function sharingControls(cv) {
+export function sharingControls(cv, plus = false) {
   return `<form data-form="sharing">
     ${checkbox('visible', 'Allow anyone with the link to view my CV', cv.visible)}
     ${checkbox('contacts', 'Show the email and phone entered in my CV', cv.share_contacts)}
-    ${Object.hasOwn(cv, 'share_card_photo') ? checkbox('card_photo', 'Show my profile picture on the NFC CV', cv.share_card_photo) : ''}
+    ${plus && Object.hasOwn(cv, 'share_card_photo') ? checkbox('card_photo', 'Show my profile picture on the NFC CV', cv.share_card_photo) : ''}
     <p class="muted">Review what is shared below. Keep private details out of text fields that appear in your CV.</p>
     ${submit('Save visibility')}
   </form>`;
@@ -141,12 +147,12 @@ export function nfcPreview(cv, showPhoto = cv.share_card_photo) {
     </div>`;
 }
 
-export function nfcPage(cv, urls, directNfc) {
+export function nfcPage(cv, urls, directNfc, plus = false) {
   const cardReady = !!cv.card_id;
   return heading('My NFC Card', 'Share your latest saved CV with a link, QR code, or NFC card.', nav('cv', 'Edit CV', 'secondary'))
     + (cv.data.name ? `<div class="work-grid">
       <section class="card">
-        <h2>CV visibility</h2>${sharingControls(cv)}
+        <h2>CV visibility</h2>${sharingControls(cv, plus)}
         <h2 class="spaced">Direct CV link</h2>
         ${cv.visible ? `<label class="field"><span>Shareable URL</span><input readonly id="direct-url" value="${html(urls.direct)}"></label>
           <div class="actions">${action('copy', 'Copy CV link', 'direct-url')}
@@ -154,6 +160,7 @@ export function nfcPage(cv, urls, directNfc) {
           <div class="qr" id="cv-qr"></div>` : empty('Enable CV sharing to use the direct link and QR code.')}
       </section>
       <section class="card"><h2>NFC card</h2>
+        ${plus ? `
         ${!cardReady && !cv.visible ? empty('Enable CV sharing to activate a card link.') : ''}
         ${!cardReady && cv.visible ? action('activate-card', 'Activate card link') : ''}
         ${cardReady ? `<label class="field"><span>NFC card URL</span><input readonly id="card-url" value="${html(urls.card)}"></label>
@@ -166,7 +173,8 @@ export function nfcPage(cv, urls, directNfc) {
             : 'To program a card, open NURSYNC in Chrome on an NFC-enabled Android phone or use a native NFC writer app.'}</p>
           <p>Once programmed, tap the card with a compatible phone and open the notification to view the CV.</p>
           <p>If you lose your card, revoke its link. Activate a new one for your replacement card.</p>` : ''}
-      </section><section class="card public-preview"><h2 id="nfc-preview-title">NFC CV preview</h2><div id="nfc-cv-preview">${nfcPreview(cv)}</div></section>
+        ` : `<p>Activate NFC with NURSYNC Plus for ₱249 per month.</p>${nav('subscription','View subscription')}`}
+      </section>${plus ? `<section class="card public-preview"><h2 id="nfc-preview-title">NFC CV preview</h2><div id="nfc-cv-preview">${nfcPreview(cv)}</div></section>` : ''}
     </div>` : `<section class="card">${empty('Save a CV to set up sharing and your NFC card.')}${nav('cv', 'Open CV Creator')}</section>`);
 }
 
