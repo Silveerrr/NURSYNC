@@ -2,6 +2,7 @@ export const templates = {
   clinical: 'Clinical',
   classic: 'Classic',
   modern: 'Modern',
+  executive: 'Executive',
 };
 
 export const cvFields = [

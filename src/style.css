@@ -178,6 +178,31 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .resume-classic :is(h2, h3) { color: #273449; }
 .resume-modern .resume-heading { border-bottom: 0; border-left: 4px solid #294b80; padding: .4rem 0 .4rem 1rem; }
 .resume-modern :is(h2, h3) { color: #294b80; }
+.resume-executive {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr);
+  grid-template-areas: "portrait identity" "sidebar sections"; gap: 1.15rem clamp(.75rem, 2vw, 1.5rem);
+  align-items: start; color: #191b20;
+  background: linear-gradient(90deg, #165d62, #064ba1) top / 100% 3.4rem no-repeat, white;
+}
+.resume-executive .resume-photo {
+  grid-area: portrait; width: min(100%, 10.5rem); height: auto; aspect-ratio: 1;
+  border: 4px solid #0078a8; border-radius: 50%; margin: 0;
+}
+.executive-name { grid-area: identity; align-self: end; padding-top: 2.45rem; text-align: center; text-transform: uppercase; }
+.resume-executive h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); letter-spacing: -.025em; color: #111; }
+.executive-name p { font-size: .92rem; font-weight: 750; letter-spacing: .04em; }
+.executive-sidebar { grid-area: sidebar; font-size: .9rem; }
+.executive-sections { grid-area: sections; }
+.resume-executive section + section { margin-top: 1rem; }
+.resume-executive h3 {
+  margin: 0 0 .5rem; padding-bottom: .35rem; border-bottom: 2px solid #191b20;
+  color: #191b20; text-transform: uppercase; letter-spacing: .01em;
+}
+.resume-executive p:last-child { margin-bottom: 0; }
+@media (max-width: 440px) {
+  .resume-executive { grid-template-areas: "portrait identity" "sidebar sidebar" "sections sections"; }
+  .executive-name { align-self: center; }
+}
 .legal { max-width: 52rem; }
 .shared-page { max-width: 55rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
 .shared-page .brand { margin-bottom: 1.25rem; }

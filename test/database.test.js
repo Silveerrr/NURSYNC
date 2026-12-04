@@ -22,6 +22,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(publication);
   await db.exec(publication);
   await db.exec(await readFile(new URL('../supabase/migrations/202612040001_saved_cpd.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040002_executive_cv.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -72,11 +73,12 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.deepEqual(await share(card_id, true), visible);
     assert.equal(await share(card_id), null);
     await who('nurse');
-    await query("update public.cvs set data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
+    await query("update public.cvs set template='executive', data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
     assert.deepEqual(await rows("update public.cvs set template='classic' where revision=1 returning revision"), []);
     await query('select public.set_cv_sharing(true, true)');
     await who();
     assert.equal((await share(share_id)).data.experience, 'Ward and community nursing');
+    assert.equal((await share(share_id)).template, 'executive');
     assert.equal((await share(card_id, true)).data.email, 'personal@example.test');
     await who('nurse');
     await query("select public.set_nfc_card('revoke')");
