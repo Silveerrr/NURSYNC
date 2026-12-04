@@ -33,6 +33,7 @@ const externalApplications = new Map();
 const calendarEvents = [];
 const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url));
 let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
+const nurseProfile = {id, name: 'Ada Cruz, RN', data: {skills: 'BLS, Triage', years: 3}};
 let catalogPublished = true;
 let sourceListings = false;
 let adminMode = false;
@@ -136,8 +137,12 @@ try {
     } else if (path === '/rest/v1/rpc/admin_nurse_names') {
       data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
     } else if (path === '/rest/v1/profiles') {
-      if (request.method() === 'PATCH' && Object.hasOwn(body, 'photo')) photo = body.photo;
-      data = [{id, name: 'Ada Cruz, RN', photo, data: {skills: 'BLS, Triage', years: 3}}];
+      if (request.method() === 'PATCH') {
+        if (Object.hasOwn(body, 'photo')) photo = body.photo;
+        if (Object.hasOwn(body, 'name')) nurseProfile.name = body.name;
+        if (body.data) nurseProfile.data = body.data;
+      }
+      data = [{...nurseProfile, photo}];
     } else if (path === '/rest/v1/cvs') {
       if (request.method() === 'PATCH') {
         Object.assign(cv, body);
@@ -836,6 +841,26 @@ try {
   await shown(page.getByText(decision, {exact: false}));
   await page.goto(base + '#alerts');
   await shown(page.getByText(decision, {exact: true}));
+  await page.goto(base + '#cv');
+  await shown(page.getByRole('heading', {name: 'CV Creator', exact: true}));
+  const summary = page.locator('main textarea[name="summary"]');
+  await summary.fill('Ready for community nursing.');
+  await page.getByRole('button', {name: 'Copy to My Profile', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'My Profile', exact: true}));
+  assert.equal(await summary.inputValue(), 'Ready for community nursing.');
+  assert.equal(Number(await page.getByLabel('Years of nursing experience').inputValue()), 3);
+  assert.notEqual(nurseProfile.data.summary, 'Ready for community nursing.');
+  await page.getByRole('button', {name: 'Save profile'}).click();
+  await shown(page.getByText('Profile saved.', {exact: true}));
+  assert.equal(nurseProfile.data.summary, 'Ready for community nursing.');
+  assert.notEqual(cv.data.summary, 'Ready for community nursing.');
+  await page.getByLabel('Full name', {exact: true}).fill('Different name');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', {name: 'Fill from saved CV'}).click();
+  await shown(page.getByText('Details copied. Review them and save when ready.', {exact: true}));
+  assert.equal(await page.getByLabel('Full name', {exact: true}).inputValue(), cv.data.name);
+  assert.equal(await summary.inputValue(), cv.data.summary);
+  assert.equal(nurseProfile.data.summary, 'Ready for community nursing.');
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');

@@ -88,12 +88,23 @@ export function documentForSharing(cv) {
   return {data, template: cv.template};
 }
 
-export function cvFromProfile(profile, email = '') {
-  const {phone, location, headline, summary, education, qualifications, experience, skills, certifications} = profile?.data ?? {};
-  return {
-    template: 'clinical',
-    data: {name: profile?.name ?? '', email, phone, location, headline, summary, education, qualifications, experience, skills, certifications},
-  };
+const sharedCareerFields = ['name', 'phone', 'location', 'headline', 'summary', 'education', 'qualifications', 'experience', 'skills', 'certifications'];
+
+function copyCareerFields(fields, emailField, email) {
+  const shared = Object.fromEntries(sharedCareerFields.map((field) => [field, fields?.[field]]));
+  return Object.fromEntries(Object.entries({...shared, [emailField]: email})
+    .filter(([, value]) => typeof value === 'string' && value.trim())
+    .map(([field, value]) => [field, value.trim()]));
+}
+
+export function cvFromProfile(profile, fallbackEmail = '') {
+  const contactEmail = profile?.data?.contact_email;
+  const email = (typeof contactEmail === 'string' && contactEmail.trim()) || fallbackEmail;
+  return {template: 'clinical', data: copyCareerFields({...profile?.data, name: profile?.name}, 'email', email)};
+}
+
+export function profileFieldsFromCV(cv) {
+  return copyCareerFields(cv?.data, 'contact_email', cv?.data?.email);
 }
 
 export function matchJobs(jobs, profile) {

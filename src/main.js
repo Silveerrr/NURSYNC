@@ -5,7 +5,7 @@ import {adminPage} from './admin.js';
 import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
-import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
+import {browserUrl, cvFromProfile, isToken, matchJobs, profileFieldsFromCV, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
 import {applicationDecisionMessages, applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
@@ -35,6 +35,7 @@ const state = {
   sidebarMode: '',
   member: null,
   draft: null,
+  profileTransfer: null,
   recovery: false,
   renderId: 0,
   jobs: [],
@@ -401,7 +402,7 @@ async function getPage(page, params, renderId) {
   if (page === 'cv') {
     if (member && !allowed('nurse')) return accountGate('CV Creator', 'nurse');
     const [cv, profile] = allowed('nurse') ? await Promise.all([ownCV(), my('profiles')]) : [null, null];
-    const fallback = cvFromProfile(profile, profile?.data.contact_email || state.session?.user.email);
+    const fallback = cvFromProfile(profile, state.session?.user.email);
     const display = state.draft?.document || (cv?.data.name ? cv : fallback);
     if (escapePage(page, renderId)) Object.assign(state, {cv, profile});
     return cvPage({...display, photo: profile?.photo}, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision);
@@ -534,6 +535,12 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     state.recentAlerts = notices.recent;
     state.edited = false;
     shell(page, content);
+    const transfer = state.profileTransfer;
+    state.profileTransfer = null;
+    if (page === 'profile' && member?.role === 'nurse' && transfer?.memberId === member.id) {
+      const form = root.querySelector('form[data-form="profile"]');
+      if (form) copyCareerDetails(form, transfer.fields, false);
+    }
     const nextFilters = root.querySelector('form[data-filter]');
     if (nextFilters) {
       const defaults = page === 'jobs' ? {search: (params.get('search') ?? '').slice(0, 120), market: params.get('market') ?? ''} : {};
@@ -640,7 +647,7 @@ function clearAccount() {
   state.sidebarMode = '';
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
-  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], tracked: null, careerEvents: [], unreadAlerts: 0, recentAlerts: [], recovery: false});
+  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, profileTransfer: null, saved: [], tracked: null, careerEvents: [], unreadAlerts: 0, recentAlerts: [], recovery: false});
 }
 
 async function processPhoto(file, maxDimension = 480) {
@@ -932,6 +939,17 @@ async function operateCard(writing) {
   }
 }
 
+function copyCareerDetails(form, fields, confirmOverwrite = true) {
+  const changes = Object.entries(fields).map(([name, value]) => [form.elements.namedItem(name), value])
+    .filter(([field, value]) => field && field.value !== value);
+  if (!changes.length) return notify('There are no different shared details to copy.');
+  if (confirmOverwrite && changes.some(([field]) => field.value.trim())
+    && !window.confirm('Replace the matching fields that already contain different details?')) return;
+  for (const [field, value] of changes) field.value = value;
+  changes[0][0].dispatchEvent(new Event('input', {bubbles: true}));
+  notify('Details copied. Review them and save when ready.');
+}
+
 async function clickAction(target, id) {
   if (target === 'export-career-event') {
     const event = state.careerEvents.find((entry) => entry.id === id);
@@ -975,13 +993,24 @@ async function clickAction(target, id) {
     return go('home');
   }
   if (target === 'profile-to-cv') {
-    if (state.draft && !window.confirm('Replace matching CV fields with your saved profile details?')) return;
-    const document = readCV(root.querySelector('form[data-form="cv"]'));
-    const profile = cvFromProfile(state.profile, state.profile?.data.contact_email || state.session.user.email);
-    const updates = Object.entries(profile.data).filter(([, value]) => value);
-    document.data = {...document.data, ...Object.fromEntries(updates)};
-    state.draft = {document, revision: state.draft?.revision ?? state.cv.revision};
-    return render({keepPosition: true});
+    const form = root.querySelector('form[data-form="cv"]');
+    const profile = await my('profiles');
+    if (form.isConnected) return copyCareerDetails(form, cvFromProfile(profile).data);
+    return;
+  }
+  if (target === 'cv-to-profile') {
+    const fields = profileFieldsFromCV(readCV(root.querySelector('form[data-form="cv"]')));
+    if (!Object.keys(fields).length) return notify('Enter some CV details before copying to your profile.');
+    state.profileTransfer = {memberId: state.member.id, fields};
+    return go('profile');
+  }
+  if (target === 'saved-cv-to-profile') {
+    const form = root.querySelector('form[data-form="profile"]');
+    const cv = await ownCV();
+    if (!form.isConnected) return;
+    const fields = profileFieldsFromCV(cv);
+    if (!Object.keys(fields).length) return notify('Save a CV before filling your profile from it.');
+    return copyCareerDetails(form, fields);
   }
   if (target === 'reload-cv') {
     if (state.draft && !window.confirm('Discard unsaved edits and reload your saved CV?')) return;

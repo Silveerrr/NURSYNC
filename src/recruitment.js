@@ -186,7 +186,7 @@ export function swipePage(jobs, saved, reviewed) {
 }
 
 export function matchesPage(matches) {
-  return heading('Job Recommendations', 'Compare the skills and years of experience in your nurse profile with employer requirements.',
+  return heading('Job Recommendations', 'Matches use the skills and years of experience saved in My Profile. Jobs rank by the percentage of criteria you meet, and your preferred location helps break ties.',
     nav('profile', 'Update qualifications', 'secondary'))
     + (matches.length ? matches.map((match) => vacancyCard(match.job, false, match)).join('')
       : empty('No current jobs match the skills or experience in your profile.'));
@@ -248,6 +248,8 @@ export function profilePage(profile, member, email) {
   return heading(employer ? 'Employer Profile' : 'My Profile', employer
     ? 'Provide your organization details for verification.' : 'Update your contact information and career details.')
     + `<div class="work-grid"><section class="card"><form data-form="profile">
+      ${member.role === 'nurse' ? `<div class="actions">${action('saved-cv-to-profile', 'Fill from saved CV')}</div>
+        <p class="muted">Review the copied details here, then select Save profile.</p>` : ''}
       ${field('name', employer ? 'Contact person' : 'Full name', profile.name, {required: true, max: 150, autocomplete: 'name'})}
       ${employer || member.role === 'admin' ? '' : `<label class="field"><span>Profile picture</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <p class="muted">Upload a JPEG, PNG, or WebP photo up to 10 MB. Your CV Creator preview and downloaded PDF use your saved profile photo.</p>

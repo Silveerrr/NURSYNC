@@ -88,9 +88,10 @@ export function cvPage(document, authenticated, cloudReady, revision) {
       <section class="card"><form data-form="cv" data-revision="${revision ?? ''}">
         <div class="cv-template-tools">
           ${select('template', 'Template', Object.entries(templates), document.template)}
-          ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
+          ${authenticated ? action('profile-to-cv', 'Fill from nurse profile')
+            + action('cv-to-profile', 'Copy to My Profile', '', 'outline') : ''}
         </div>
-        ${authenticated ? '<p class="muted">Save your CV to apply template changes to your existing NFC and CV links.</p>' : ''}
+        ${authenticated ? '<p class="muted">Copy shared details between your CV and profile, then save the destination form. Save your CV to update its shared and NFC views.</p>' : ''}
         ${colorControls(document.template, document.data.colors)}
         ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
           <div class="cv-field-grid">${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}</div>
