@@ -22,7 +22,8 @@ const users = {id, email: 'nurse@example.test', aud: 'authenticated'};
 const payload = Buffer.from(JSON.stringify({sub: id, exp: Math.floor(Date.now() / 1000) + 3600})).toString('base64url');
 const authSession = {access_token: 'eyJhbGciOiJub25lIn0.' + payload + '.test', expires_in: 3600,
   refresh_token: 'token', token_type: 'bearer', user: users};
-const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null, visible: false, share_contacts: false};
+const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null,
+  visible: false, share_contacts: false, share_card_photo: false};
 const days = new Date().toISOString().slice(0, 10);
 const alerts = [];
 const saved = [];
@@ -128,6 +129,7 @@ try {
     } else if (path === '/rest/v1/rpc/set_cv_sharing') {
       cv.visible = body.make_visible;
       cv.share_contacts = body.include_contacts;
+      cv.share_card_photo = body.include_card_photo ?? cv.share_card_photo;
       data = null;
     } else if (path === '/rest/v1/rpc/set_nfc_card') {
       cv.card_id = body.action === 'activate' ? cardId : null;
@@ -137,6 +139,7 @@ try {
       const {email, phone, ...publicFields} = cv.data;
       data = cv.visible && selected === body.token ? {
         template: cv.template, data: cv.share_contacts ? cv.data : publicFields,
+        ...(body.from_card && cv.share_card_photo ? {photo} : {}),
       } : null;
     } else if (path === '/rest/v1/jobs') {
       data = catalogPublished ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
@@ -260,9 +263,8 @@ try {
   const executiveBytes = (await readFile(await executivePdf.path())).toString('latin1');
   assert.match(executiveBytes, /\/Subtype \/Image/);
   assert.match(executiveBytes, /\/ShadingType 2/);
-  await page.getByRole('button', {name: 'Save CV', exact: true}).click();
+  await page.getByRole('button', {name: 'Save and share CV'}).click();
   await shown(page.getByText('CV saved.', {exact: true}));
-  await page.getByRole('link', {name: 'Share your CV'}).click();
   await page.getByLabel('Allow anyone with the link to view my CV').check();
   await page.getByRole('button', {name: 'Save visibility'}).click();
   await shown(page.getByAltText('QR code for the direct CV link'));
@@ -296,16 +298,42 @@ try {
   await shown(visitor.getByText('Patient education study', {exact: true}));
   await gone(visitor.getByText('private@example.test'));
   await gone(visitor.locator('.resume-photo'));
+  await visitor.goto(base + '?card=' + cardId);
+  await shown(visitor.locator('.resume-executive'));
+  await gone(visitor.locator('.resume-photo'));
+  await page.getByLabel('Show my profile picture on the NFC CV').check();
+  await page.getByRole('button', {name: 'Save visibility'}).click();
+  await shown(page.locator('.public-preview .resume-photo'));
+  await visitor.evaluate(() => window.dispatchEvent(new Event('online')));
+  await visitor.waitForFunction(() => document.querySelector('.resume-photo')?.naturalWidth > 0);
+  await visitor.goto(base + '?cv=' + shareId);
+  await shown(visitor.locator('.resume-executive'));
+  await gone(visitor.locator('.resume-photo'));
   await page.getByRole('link', {name: 'Edit CV', exact: true}).click();
+  await page.getByLabel('Template').selectOption('nursing');
   await page.getByLabel('Professional summary').fill('Updated CV for cross-device sharing.');
   await change('cvs', 'UPDATE', 'id=eq.' + id);
   await shown(page.getByRole('button', {name: 'Refresh data'}));
   assert.equal(await page.getByLabel('Professional summary').inputValue(), 'Updated CV for cross-device sharing.');
-  await page.getByRole('button', {name: 'Save CV', exact: true}).click();
+  await shown(page.locator('#cv-preview .resume-nursing'));
+  const nursingPdfPending = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Download PDF'}).click();
+  const nursingPdf = await nursingPdfPending;
+  assert.match((await readFile(await nursingPdf.path())).toString('latin1'), /\/Subtype \/Image/);
+  await page.getByRole('button', {name: 'Save and share CV'}).click();
   await shown(page.getByText('CV saved.', {exact: true}));
   await visitor.evaluate(() => window.dispatchEvent(new Event('online')));
   await shown(visitor.getByText('Updated CV for cross-device sharing.'));
-  await page.getByRole('link', {name: 'Share your CV'}).click();
+  await shown(visitor.locator('.resume-nursing'));
+  assert.equal(await page.getByLabel('NFC card URL').inputValue(), card);
+  await shown(page.locator('.public-preview .resume-nursing .resume-photo'));
+  await visitor.goto(base + '?card=' + cardId);
+  await shown(visitor.locator('.resume-nursing .resume-photo'));
+  await page.getByLabel('Show my profile picture on the NFC CV').uncheck();
+  await page.getByRole('button', {name: 'Save visibility'}).click();
+  await gone(page.locator('.public-preview .resume-photo'));
+  await visitor.evaluate(() => window.dispatchEvent(new Event('online')));
+  await gone(visitor.locator('.resume-photo'));
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', {name: 'Revoke card link'}).click();
   await gone(page.getByLabel('NFC card URL'));

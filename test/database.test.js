@@ -24,6 +24,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040001_saved_cpd.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040002_executive_cv.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040003_cv_form_sections.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040004_nursing_cv_nfc_photo.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -67,6 +68,8 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await assert.rejects(query('update public.cvs set visible=true'), /permission denied/);
     await who('nurse');
     await query('select public.set_cv_sharing(true, false)');
+    const photo = 'data:image/jpeg;base64,/9j/2Q==';
+    await query('update public.profiles set photo=$1', photo);
     const {card_id} = await one("select public.set_nfc_card('activate') as card_id");
     assert.equal((await one("select public.set_nfc_card('activate') as card_id")).card_id, card_id);
     assert.notEqual(card_id, share_id);
@@ -80,13 +83,17 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.deepEqual(await share(card_id, true), visible);
     assert.equal(await share(card_id), null);
     await who('nurse');
-    await query("update public.cvs set template='executive', data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
+    await query("update public.cvs set template='nursing', data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
     assert.deepEqual(await rows("update public.cvs set template='classic' where revision=1 returning revision"), []);
-    await query('select public.set_cv_sharing(true, true)');
+    await query('select public.set_cv_sharing(true, true, true)');
     await who();
     assert.equal((await share(share_id)).data.experience, 'Ward and community nursing');
-    assert.equal((await share(share_id)).template, 'executive');
+    assert.equal((await share(share_id)).template, 'nursing');
+    assert.equal((await share(share_id)).photo, undefined);
     assert.equal((await share(card_id, true)).data.email, 'personal@example.test');
+    assert.equal((await share(card_id, true)).template, 'nursing');
+    assert.equal((await share(card_id, true)).photo, photo);
+    await assert.rejects(query('select public.set_cv_sharing(true, true, true)'), /permission denied/);
     await who('nurse');
     await query("select public.set_nfc_card('revoke')");
     const newCard = (await one("select public.set_nfc_card('activate') as card_id")).card_id;

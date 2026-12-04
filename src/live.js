@@ -7,7 +7,7 @@ const pageTables = {
   cpd: ['cpd_listings', 'saved_cpd'],
   'cpd-swipe': ['cpd_listings', 'saved_cpd'],
   cv: ['cvs', 'profiles'],
-  nfc: ['cvs'],
+  nfc: ['cvs', 'profiles'],
   profile: ['profiles'],
   settings: ['cvs'],
   contact: ['tickets'],

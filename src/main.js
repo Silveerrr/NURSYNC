@@ -306,10 +306,10 @@ async function getPage(page, params, renderId) {
   }
   if (page === 'nfc') {
     if (!allowed('nurse')) return accountGate('My NFC Card', 'nurse');
-    const cv = await ownCV();
+    const [cv, profile] = await Promise.all([ownCV(), my('profiles', 'id', 'photo')]);
     if (escapePage(page, renderId)) state.cv = cv;
     const urls = shareLinks(cv);
-    return nfcPage(cv, urls, supportsCardTools(urls.card));
+    return nfcPage(cv, urls, supportsCardTools(urls.card), profile?.photo);
   }
   if (page === 'settings') return member
     ? settingsPage(member, state.session.user, allowed('nurse') ? await ownCV() : null) : accountGate('Account Settings');
@@ -563,7 +563,9 @@ async function mutate(form, data) {
     return 'CV saved.';
   }
   if (target === 'sharing') {
-    await rpc('set_cv_sharing', {make_visible: !!data.visible, include_contacts: !!data.contacts});
+    const sharing = {make_visible: !!data.visible, include_contacts: !!data.contacts};
+    if (Object.hasOwn(state.cv, 'share_card_photo')) sharing.include_card_photo = !!data.card_photo;
+    await rpc('set_cv_sharing', sharing);
     return data.visible ? 'CV sharing is enabled.' : 'Your CV is private.';
   }
   if (target === 'profile') {
@@ -646,7 +648,10 @@ async function handleSubmit(event) {
       await updateAuth(target, form, data);
     } else {
       const feedback = await mutate(form, data);
-      if (route()[0] === page) await render({keepPosition: true});
+      if (route()[0] === page) {
+        if (target === 'cv' && event.submitter?.value === 'share') go('nfc');
+        else await render({keepPosition: true});
+      }
       notify(feedback);
     }
   } catch (error) {

@@ -203,8 +203,38 @@ textarea { min-height: 6.2rem; resize: vertical; }
 }
 .resume-executive .executive-sidebar h3 { font-size: .85rem; }
 .resume-executive p:last-child { margin-bottom: 0; }
+.resume-nursing {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+  grid-template-areas: "portrait identity" "sidebar sections"; gap: .95rem clamp(.8rem, 2.5vw, 1.6rem);
+  align-items: start; color: #303848;
+}
+.resume-nursing .executive-name {
+  grid-area: 1 / 1 / 2 / -1; align-self: stretch; display: flex; flex-direction: column; justify-content: center;
+  min-height: clamp(6rem, 15vw, 9rem); padding: .85rem; text-align: right;
+  color: white; background: #303848;
+}
+.resume-nursing .resume-photo {
+  grid-area: portrait; align-self: center; justify-self: center; z-index: 1;
+  width: min(85%, 8rem); height: auto; aspect-ratio: 1; margin: 0; border: 3px solid white; border-radius: 50%;
+}
+.resume-nursing .resume-photo + .executive-name { padding-inline-start: 34%; }
+.resume-nursing h2 { color: white; font-size: clamp(1.15rem, 2.8vw, 2.1rem); }
+.resume-nursing .executive-name p { font-size: .77rem; }
+.resume-nursing .executive-sidebar { align-self: stretch; padding: .65rem; background: #edf0f3; font-size: .83rem; }
+.resume-nursing .executive-sections { border-inline-start: 1px solid #a5b0be; padding-inline-start: .7rem; }
+.resume-nursing h3 {
+  position: relative; margin: 0 0 .45rem; padding-bottom: .28rem; border-bottom: 1px solid #303848;
+  color: #303848; text-transform: uppercase; letter-spacing: .04em; font-size: .95rem;
+}
+.resume-nursing .executive-sidebar h3 { font-size: .76rem; }
+.resume-nursing .executive-sections h3::before {
+  content: ''; position: absolute; inset: .37rem auto auto calc(-.7rem - 4px);
+  width: 7px; height: 7px; border-radius: 50%; background: #303848;
+}
+.resume-nursing section + section { margin-top: .85rem; }
 @media (max-width: 440px) {
   .resume-executive { grid-template-areas: "portrait identity" "sidebar sidebar" "sections sections"; }
+  .resume-nursing { grid-template-areas: "portrait identity" "sidebar sidebar" "sections sections"; }
   .executive-name { align-self: center; }
 }
 .legal { max-width: 52rem; }

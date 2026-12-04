@@ -3,6 +3,7 @@ export const templates = {
   classic: 'Classic',
   modern: 'Modern',
   executive: 'Executive',
+  nursing: 'Nursing Portfolio',
 };
 
 export const cvGroups = [

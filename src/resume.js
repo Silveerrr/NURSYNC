@@ -26,10 +26,10 @@ function htmlSections(data, column) {
   return filledSections(data, column).map(({name, label}) => `<section><h3>${label}</h3><p>${html(data[name])}</p></section>`).join('');
 }
 
-function executiveDocument(data, photo) {
+function twoColumnDocument(data, photo, template) {
   const contacts = cvContacts(data);
   const sidebar = htmlSections(data, 'sidebar');
-  return `<article class="resume resume-executive">
+  return `<article class="resume resume-${template}">
     ${photo ? `<img class="resume-photo" src="${photo}" alt="Profile photo">` : ''}
     <header class="executive-name"><h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p>${html(data.headline)}</p>` : ''}</header>
@@ -43,7 +43,7 @@ function executiveDocument(data, photo) {
 
 export function cvDocument({data, template, photo}) {
   const image = profilePhoto(photo);
-  if (template === 'executive') return executiveDocument(data, image);
+  if (template === 'executive' || template === 'nursing') return twoColumnDocument(data, image, template);
   const contacts = cvContacts(data).map(html).join(' · ');
   return `<article class="resume resume-${Object.hasOwn(templates, template) ? template : 'clinical'}">
     <div class="resume-heading">${image ? `<img class="resume-photo" src="${image}" alt="Profile photo">` : ''}
@@ -56,15 +56,17 @@ export function cvDocument({data, template, photo}) {
 
 export function cvPage(document, authenticated, cloudReady, revision) {
   return heading('CV Creator', 'Edit your nursing CV, choose a template, and see your changes as you type.',
-    authenticated ? nav('nfc', 'Share your CV', 'secondary') : nav('login?next=cv', 'Log in to save', 'secondary'))
+    authenticated ? '' : nav('login?next=cv', 'Log in to save', 'secondary'))
     + `<div class="work-grid cv-grid">
       <section class="card"><form data-form="cv" data-revision="${revision ?? ''}">
         ${select('template', 'Template', Object.entries(templates), document.template)}
+        ${authenticated ? '<p class="muted">Save your CV to apply template changes to your existing NFC and CV links.</p>' : ''}
         ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
         ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
           ${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}
         </fieldset>`).join('')}
-        <div class="actions">${authenticated ? submit('Save CV') : ''}
+        <div class="actions">${authenticated ? submit('Save CV')
+          + '<button class="button secondary" type="submit" value="share">Save and share CV</button>' : ''}
           ${action('download-cv', 'Download PDF', '', 'secondary')}
           ${authenticated ? action('reload-cv', 'Reload saved CV', '', 'outline') : ''}
         </div>
@@ -76,21 +78,23 @@ export function cvPage(document, authenticated, cloudReady, revision) {
     </div>`;
 }
 
-export function sharingControls(cv) {
+export function sharingControls(cv, photo) {
   return `<form data-form="sharing">
     ${checkbox('visible', 'Allow anyone with the link to view my CV', cv.visible)}
     ${checkbox('contacts', 'Show the email and phone entered in my CV', cv.share_contacts)}
+    ${Object.hasOwn(cv, 'share_card_photo') ? checkbox('card_photo', 'Show my profile picture on the NFC CV', cv.share_card_photo) : ''}
+    ${!photo ? `<p class="muted">${nav('profile', 'Add a profile picture', 'outline')}</p>` : ''}
     <p class="muted">Review what is shared below. Keep private details out of text fields that appear in your CV.</p>
     ${submit('Save visibility')}
   </form>`;
 }
 
-export function nfcPage(cv, urls, directNfc) {
+export function nfcPage(cv, urls, directNfc, photo) {
   const cardReady = !!cv.card_id;
   return heading('My NFC Card', 'Share your latest saved CV with a link, QR code, or NFC card.', nav('cv', 'Edit CV', 'secondary'))
     + (cv.data.name ? `<div class="work-grid">
       <section class="card">
-        <h2>CV visibility</h2>${sharingControls(cv)}
+        <h2>CV visibility</h2>${sharingControls(cv, photo)}
         <h2 class="spaced">Direct CV link</h2>
         ${cv.visible ? `<label class="field"><span>Shareable URL</span><input readonly id="direct-url" value="${html(urls.direct)}"></label>
           <div class="actions">${action('copy', 'Copy CV link', 'direct-url')}
@@ -103,13 +107,16 @@ export function nfcPage(cv, urls, directNfc) {
         ${cardReady ? `<label class="field"><span>NFC card URL</span><input readonly id="card-url" value="${html(urls.card)}"></label>
           ${!cv.visible ? '<p class="muted">Your card link is paused while your CV is private.</p>' : ''}
           <div class="actions">${action('copy', 'Copy card link', 'card-url')}
+            ${cv.visible ? `<a class="button outline" href="${html(urls.card)}" target="_blank" rel="noopener noreferrer">Open NFC CV</a>` : ''}
             ${directNfc && cv.visible ? action('write-card', 'Write NFC card', '', '') + action('verify-card', 'Verify NFC card') : ''}
             ${action('revoke-card', 'Revoke card link', '', 'danger')}</div>
           <p>${directNfc ? 'Turn on NFC, write to a writable NDEF card, then verify it here.'
             : 'To program a card, open NURSYNC in Chrome on an NFC-enabled Android phone or use a native NFC writer app.'}</p>
           <p>Once programmed, tap the card with a compatible phone and open the notification to view the CV.</p>
           <p>If you lose your card, revoke its link. Activate a new one for your replacement card.</p>` : ''}
-      </section><section class="card public-preview"><h2>Shared CV preview</h2>${cvDocument(documentForSharing(cv))}</section>
+      </section><section class="card public-preview"><h2>NFC CV preview</h2>${cvDocument({
+        ...documentForSharing(cv), photo: cv.share_card_photo ? photo : null,
+      })}</section>
     </div>` : `<section class="card">${empty('Save a CV to set up sharing and your NFC card.')}${nav('cv', 'Open CV Creator')}</section>`);
 }
 
@@ -120,7 +127,8 @@ export async function renderQR(url, container) {
     <a class="button outline" download="nursync-cv-qr.png" href="${imageUrl}">Download QR code</a>`;
 }
 
-function executivePdf(data, portrait) {
+function twoColumnPdf(data, portrait, template) {
+  const nursing = template === 'nursing';
   const width = 595.28;
   const section = (label, body, sidebar = false) => [
     {text: label.toUpperCase(), bold: true, fontSize: sidebar ? 11 : 14, headlineLevel: 2},
@@ -133,38 +141,45 @@ function executivePdf(data, portrait) {
     ...filledSections(data, 'sidebar').flatMap(({name, label}) => section(label, [{text: data[name]}], true)),
   ];
   const main = filledSections(data, 'main').flatMap(({name, label}) => section(label, [{text: data[name]}]));
+  const identity = [
+    {text: data.name.toUpperCase(), fontSize: 28, bold: true, headlineLevel: 1},
+    ...(data.headline ? [{text: data.headline.toUpperCase(), fontSize: 13, bold: true, margin: [0, 6, 0, 0]}] : []),
+  ];
+  const headerColumns = [
+    {width: nursing ? 126 : 146, stack: portrait ? [{image: portrait, width: nursing ? 110 : 138}] : []},
+    {width: '*', stack: identity, alignment: nursing ? 'right' : 'center',
+      margin: [0, nursing ? 16 : 57, 0, 0], ...(nursing ? {color: '#ffffff'} : {})},
+  ];
+  const header = nursing
+    ? {table: {widths: ['*'], body: [[{columns: headerColumns, columnGap: 18, fillColor: '#303848', margin: [12, 12, 12, 12]}]]},
+      layout: 'noBorders', margin: [0, 0, 0, 14]}
+    : {columns: headerColumns, columnGap: 26, margin: [0, 0, 0, 19]};
   return {
     info: {title: `${data.name} · CV`},
     pageSize: 'A4',
     pageMargins: [24, 24, 30, 35],
     defaultStyle: {fontSize: 10.5, lineHeight: 1.2, color: '#191b20'},
     background: (page) => page === 1 ? {canvas: [
-      {type: 'rect', x: 0, y: 0, w: width, h: 62, linearGradient: ['#165d62', '#064ba1']},
+      nursing ? {type: 'rect', x: 24, y: 24, w: 158, h: 783, color: '#edf0f3'}
+        : {type: 'rect', x: 0, y: 0, w: width, h: 62, linearGradient: ['#165d62', '#064ba1']},
     ]} : null,
-    content: [{
-      columns: [
-        {width: 146, stack: portrait ? [{image: portrait, width: 138}] : []},
-        {width: '*', stack: [
-          {text: data.name.toUpperCase(), fontSize: 28, bold: true, headlineLevel: 1},
-          ...(data.headline ? [{text: data.headline.toUpperCase(), fontSize: 13, bold: true, margin: [0, 6, 0, 0]}] : []),
-        ], alignment: 'center', margin: [0, 57, 0, 0]},
-      ],
-      columnGap: 26,
-      margin: [0, 0, 0, 19],
-    }, {columns: [{width: 146, stack: sidebar}, {width: '*', stack: main}], columnGap: 26}],
+    content: [header, {columns: [
+      {width: 146, stack: sidebar, margin: nursing ? [10, 0, 6, 0] : [0, 0, 0, 0]},
+      {width: '*', stack: main},
+    ], columnGap: 26}],
     pageBreakBefore(current, next) {
       return current.headlineLevel === 2 && next.length === 0;
     },
   };
 }
 
-async function roundPortrait(photo) {
+async function roundPortrait(photo, borderColor) {
   const image = new Image();
   image.src = photo;
   await image.decode();
   const canvas = Object.assign(window.document.createElement('canvas'), {width: 280, height: 280});
   const context = canvas.getContext('2d');
-  context.fillStyle = '#0078a8';
+  context.fillStyle = borderColor;
   context.beginPath();
   context.arc(140, 140, 140, 0, Math.PI * 2);
   context.fill();
@@ -178,7 +193,7 @@ async function roundPortrait(photo) {
 }
 
 export function pdfDefinition({data, template, photo}, portrait) {
-  if (template === 'executive') return executivePdf(data, portrait);
+  if (template === 'executive' || template === 'nursing') return twoColumnPdf(data, portrait, template);
   const image = profilePhoto(photo);
   const classic = template === 'classic';
   const modern = template === 'modern';
@@ -217,9 +232,10 @@ export function pdfDefinition({data, template, photo}, portrait) {
 export async function downloadCV(document) {
   if (!document.data.name) throw new Error('Enter your name before downloading the CV.');
   const photo = profilePhoto(document.photo);
+  const round = ['executive', 'nursing'].includes(document.template);
   const [{default: pdfMake}, {default: fonts}, portrait] = await Promise.all([
     import('pdfmake/build/pdfmake.js'), import('pdfmake/build/vfs_fonts.js'),
-    document.template === 'executive' && photo ? roundPortrait(photo) : null,
+    round && photo ? roundPortrait(photo, document.template === 'nursing' ? '#ffffff' : '#0078a8') : null,
   ]);
   pdfMake.addVirtualFileSystem(fonts);
   const filename = document.data.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80);
