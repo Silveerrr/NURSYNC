@@ -390,6 +390,9 @@ textarea { min-height: 6.2rem; resize: vertical; }
   object-fit: cover; object-position: center 42%; background: var(--mint);
 }
 .catalog-card-photo.photo-team { object-position: center 54%; }
+.catalog-card-photo.photo-uncropped { object-fit: contain; object-position: center; }
+.job-site-photo { margin: 0; }
+.job-site-photo figcaption { padding: .3rem .75rem; font-size: .75rem; color: var(--muted); }
 .job-board-results .catalog-card-photo { height: clamp(9rem, 16vw, 13rem); }
 .job-board-results .catalog-card-body h3 { font-size: 1.16rem; }
 .catalog-card-body { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: clamp(1rem, 2.4vw, 1.55rem); }
@@ -432,6 +435,7 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .swipe-card { display: grid; }
   .swipe-card .card { display: grid; grid-template-rows: minmax(7rem, 1fr) auto; }
   .swipe-card .catalog-card-photo, .cpd-catalog .catalog-card-photo { height: 0; min-height: 100%; }
+  .swipe-card .job-site-photo { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
   .swipe-card .catalog-card-body { padding: .75rem .9rem; }
   .swipe-card .catalog-card-body h2, .swipe-card .catalog-card-body p { margin-bottom: .15rem; }
   .cpd-catalog { max-width: 38rem; margin-inline: auto; }

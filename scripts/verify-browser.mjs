@@ -151,7 +151,9 @@ try {
     } else if (path === '/rest/v1/job_leads') {
       data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
         work_type: 'Plantilla', salary: 'Salary Grade 15', deadline: days, qualifications: 'BS Nursing',
-        description: 'Two vacancies.', search_link: true, source_url: 'https://recruitment.valmed.ph/apply-job'}] : [];
+        description: 'Two vacancies.', search_link: true, source_url: 'https://recruitment.valmed.ph/apply-job'},
+      {id: 2, title: 'Nurse I', company: 'PASAY CITY GENERAL HOSPITAL', location: 'Pasay City',
+        qualifications: 'BS Nursing', description: 'See hospital posting.', source_url: 'https://pasay.gov.ph/peso-jobs/nurse-i/'}] : [];
     } else if (path === '/rest/v1/saved_jobs') {
       if (request.method() === 'POST') saved.push(body);
       data = saved;
@@ -616,8 +618,14 @@ try {
   await visitor.goto(base + '#jobs?search=Valenzuela');
   await shown(visitor.getByRole('heading', {name: 'Nurse I', exact: true}));
   assert.equal(await visitor.getByRole('link', {name: 'Search source listings'}).getAttribute('href'), 'https://recruitment.valmed.ph/apply-job');
+  assert.equal(await visitor.locator('#job-leads .catalog-card-photo').getAttribute('alt'), '');
   await visitor.getByLabel('Location filter').selectOption('International');
   await gone(visitor.getByRole('heading', {name: 'Nurse I', exact: true}));
+  await visitor.goto(base + '#jobs?search=Pasay');
+  const hospitalPhoto = visitor.getByRole('img', {name: 'Pasay City General Hospital'});
+  await hospitalPhoto.scrollIntoViewIfNeeded();
+  await visitor.waitForFunction(() => document.querySelector('#job-leads .job-site-photo img')?.naturalWidth > 0);
+  await shown(visitor.getByRole('link', {name: 'Photo by Gdfrdymldo1999'}));
   await visitor.goto(base + '#cpd');
   await shown(visitor.getByRole('heading', {name: 'Imported Nursing Conference'}));
   await shown(visitor.getByText('CPD approval pending', {exact: true}));

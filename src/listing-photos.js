@@ -11,6 +11,10 @@ import workplaceScreening from './assets/workplace-screening.jpg';
 import workplaceVitals from './assets/workplace-vitals.jpg';
 import assessment from './assets/health-assessment.jpg';
 import telehealth from './assets/telehealth.jpg';
+import pasayHospital from './assets/hospital-pasay-city-general.webp';
+import bicolHospital from './assets/hospital-bicol-medical-center.webp';
+import medicalCity from './assets/hospital-the-medical-city-ortigas.webp';
+import cardinalSantos from './assets/hospital-cardinal-santos.jpg';
 
 const photos = {community, pediatric, ward, team, simulation, documentation, infection, triage,
   portrait, workplaceScreening, workplaceVitals, assessment, telehealth};
@@ -29,6 +33,24 @@ const jobSubjects = [
   [/\busrn\b|u\.?s\.? registered nurse/i, 'portrait'],
 ];
 const generalNursing = ['portrait', 'ward', 'team'];
+const hospitalPhotos = {
+  'pasay city general hospital': {
+    name: 'Pasay City General Hospital', photo: pasayHospital, author: 'Gdfrdymldo1999',
+    source: 'https://commons.wikimedia.org/wiki/File:Pasay_City_General_Hospital_05.jpg', license: 'by-sa/4.0',
+  },
+  'bicol medical center': {
+    name: 'Bicol Medical Center', photo: bicolHospital, author: 'Sharlon J. Bolivar',
+    source: 'https://commons.wikimedia.org/wiki/File:Bicol_medical_center_1.JPG', license: 'by-sa/3.0',
+  },
+  'the medical city ortigas': {
+    name: 'The Medical City, Ortigas', photo: medicalCity, author: 'A.C.T. Alejandre',
+    source: 'https://commons.wikimedia.org/wiki/File:The_Medical_City_Ortigas.jpg', license: 'by-sa/4.0',
+  },
+  'cardinal santos medical center': {
+    name: 'Cardinal Santos Medical Center', photo: cardinalSantos, author: 'Jun Acullador',
+    source: 'https://www.flickr.com/photos/acullador/2339894834/', license: 'by-nd/2.0',
+  },
+};
 const courseSubjects = [
   [/documentation|charting|handover/i, 'documentation'],
   [/infection|sanitation|precautions/i, 'infection'],
@@ -40,6 +62,23 @@ function listingPhoto(title, subjects, fallback) {
   return `<img class="catalog-card-photo photo-${subject}" src="${photos[subject]}" alt="" loading="lazy" decoding="async">`;
 }
 
-export const jobPhoto = (title, position = 0) => listingPhoto(title.replace(/[-–—]+/g, ' '), jobSubjects,
-  generalNursing[position % generalNursing.length]);
+export function jobPhoto({title, company = '', location = ''}, position = 0) {
+  let employer = company.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/ (incorporated|inc)$/, '');
+  if (employer === 'the medical city' && /\b(?:pasig|ortigas)\b/i.test(location) && !/\bclinic\b/i.test(title)) {
+    employer = 'the medical city ortigas';
+  }
+  const hospital = Object.hasOwn(hospitalPhotos, employer) && hospitalPhotos[employer];
+  if (!hospital) {
+    return listingPhoto(title.replace(/[-–—]+/g, ' '), jobSubjects, generalNursing[position % generalNursing.length]);
+  }
+  const {name, photo, author, source, license} = hospital;
+  const noDerivatives = license.startsWith('by-nd');
+  const licenseLabel = license.toUpperCase().replace('/', ' ');
+  return `<figure class="job-site-photo">
+    <img class="catalog-card-photo${noDerivatives ? ' photo-uncropped' : ''}" src="${photo}" alt="${name}" loading="lazy" decoding="async">
+    <figcaption><a href="${source}" target="_blank" rel="noopener noreferrer">Photo by ${author}</a> ·
+      <a href="https://creativecommons.org/licenses/${license}/" target="_blank" rel="noopener noreferrer">CC ${licenseLabel}</a>${noDerivatives ? '' : ' · Resized'}</figcaption>
+    </figure>`;
+}
+
 export const coursePhoto = (title) => listingPhoto(title, courseSubjects, 'simulation');

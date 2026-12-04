@@ -122,6 +122,13 @@ where id = 'REPLACE-WITH-THE-VERIFIED-AUTH-USER-UUID' and role = 'nurse';
 
 ## Photo credits
 
+Job listings also use these Creative Commons hospital photos where the employer can be matched to the photographed facility.
+
+- [Pasay City General Hospital by Gdfrdymldo1999](https://commons.wikimedia.org/wiki/File:Pasay_City_General_Hospital_05.jpg), resized under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- [Bicol Medical Center by Sharlon J. Bolivar](https://commons.wikimedia.org/wiki/File:Bicol_medical_center_1.JPG), resized under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- [The Medical City, Ortigas by A.C.T. Alejandre](https://commons.wikimedia.org/wiki/File:The_Medical_City_Ortigas.jpg), resized under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- [Cardinal Santos Medical Center by Jun Acullador](https://www.flickr.com/photos/acullador/2339894834/), under [CC BY-ND 2.0](https://creativecommons.org/licenses/by-nd/2.0/).
+
 NURSYNC uses stock photography under the [Pexels license](https://www.pexels.com/license/).
 
 - Home portrait by [Mix and Match Studio](https://www.pexels.com/photo/a-young-woman-in-blue-scrubs-holding-a-stethoscope-4930705/).

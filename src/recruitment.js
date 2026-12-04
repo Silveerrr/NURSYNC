@@ -26,7 +26,7 @@ export function jobCards(jobs, saved, jooble, {search = '', market = '', list = 
 }
 
 function vacancyCard(job, saved, match, sample = false, position = 0) {
-  const photo = match ? '' : jobPhoto(job.title, position);
+  const photo = match ? '' : jobPhoto(job, position);
   return `<article class="card listing${photo ? ' catalog-card' : ''}">${photo}<div${photo ? ' class="catalog-card-body"' : ''}><h2>${html(job.title)}</h2>${vacancyDetails(job)}
     ${sample ? badge('Sample job') : ''}
     ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
@@ -44,7 +44,7 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
   const jobs = feed.jobs.filter((job) => [job.title, job.company, job.location].join(' ').toLowerCase().includes(search.toLowerCase()));
   return `<section aria-labelledby="jooble-listings"><h2 id="jooble-listings">Nursing jobs from Jooble</h2>
     ${feed.unavailable ? empty('Jooble listings are temporarily unavailable.')
-      : jobs.length ? jobs.map((job, index) => `<article class="card listing catalog-card">${jobPhoto(job.title, index)}
+      : jobs.length ? jobs.map((job, index) => `<article class="card listing catalog-card">${jobPhoto(job, index)}
       <div class="catalog-card-body"><h3>${html(job.title)}</h3>
       <p>${[job.company, job.location, job.salary].filter(Boolean).map(html).join(' · ')}</p>
       <div class="catalog-card-action"><a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a></div>
@@ -65,7 +65,7 @@ export function jobLeadCards(leads, {search = '', market = '', list = ''} = {}) 
     ${matches.map((lead, index) => {
       const source = safeUrl(lead.source_url);
       const alternate = safeUrl(lead.alternate_url);
-      return `<article class="card listing catalog-card">${jobPhoto(lead.title, index)}
+      return `<article class="card listing catalog-card">${jobPhoto(lead, index)}
         <div class="catalog-card-body"><h3>${html(lead.title)}</h3>
           <p>${[lead.company, lead.location, lead.work_type, lead.salary].filter(Boolean).map(html).join(' · ')}</p>
           ${lead.deadline ? `<p>${expired(lead) ? badge('Deadline passed') : 'Apply by'} ${dateLabel(lead.deadline)}</p>` : ''}
