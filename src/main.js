@@ -142,7 +142,7 @@ function shell(page, content) {
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
       </header>
-      <main id="main" class="content" tabindex="-1">
+      <main id="main" class="content${page === 'swipe' ? ' swipe-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
           <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>

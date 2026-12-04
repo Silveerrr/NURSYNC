@@ -270,8 +270,25 @@ try {
     const image = card.locator('.catalog-card-photo');
     assert.ok((await image.getAttribute('src')).includes(photo));
   }
+  await page.setViewportSize({width: 390, height: 844});
+  catalogPublished = false;
   await page.goto(base + '#swipe');
   const swipeCard = page.locator('[data-swipe-id]');
+  await shown(swipeCard.getByText('Sample job', {exact: true}));
+  for (const [width, height] of [[390, 844], [360, 620]]) {
+    await page.setViewportSize({width, height});
+    const stage = await page.locator('.swipe-stage').boundingBox();
+    const card = await swipeCard.boundingBox();
+    const photoBounds = await swipeCard.locator('.catalog-card-photo').boundingBox();
+    const buttons = await page.locator('.swipe-actions').boundingBox();
+    assert.ok(stage.height >= height * .75, `Swipe area is too short at ${width}×${height}`);
+    assert.ok(card.width >= width * .9, `Swipe card is too narrow at ${width}×${height}`);
+    assert.ok(photoBounds.height >= 112, `Swipe photo is too short at ${width}×${height}`);
+    assert.ok(buttons.y + buttons.height <= height, `Swipe buttons end at ${buttons.y + buttons.height} in a ${width}×${height} viewport (stage starts at ${stage.y} and is ${stage.height} tall)`);
+  }
+  await page.setViewportSize({width: 390, height: 844});
+  catalogPublished = true;
+  await page.reload();
   await shown(swipeCard.getByRole('heading', {name: 'Staff nurse'}));
   const swipe = async (distance) => {
     await swipeCard.scrollIntoViewIfNeeded();
@@ -293,6 +310,7 @@ try {
   await swipe(90);
   await shown(page.getByText('You’re caught up on new vacancies.'));
   assert.deepEqual(saved, [{job_id: shareId}]);
+  await page.setViewportSize({width: 1280, height: 720});
   await page.getByRole('link', {name: 'View saved jobs'}).click();
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
   assert.equal(await page.getByLabel('Show').inputValue(), 'saved');
