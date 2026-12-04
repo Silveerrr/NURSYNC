@@ -2,6 +2,20 @@ import {dateLabel} from './model.js';
 import {badge, empty, field, heading, html, nav, select, submit} from './ui.js';
 
 export const hasPlus = (member) => Date.parse(member?.plus_until) > Date.now();
+const premiumLabel = 'Try Premium for P249/month';
+
+export function premiumLink(member, className = '') {
+  return nav('subscription', hasPlus(member) ? 'Manage Premium' : premiumLabel, `premium-button ${className}`);
+}
+
+export function premiumPromotion(member) {
+  const active = hasPlus(member);
+  return `<section class="card callout premium-promotion" aria-label="NURSYNC Premium">
+    <div><h2>NURSYNC Plus</h2><p>${active ? 'Your Premium membership includes every CV template and NFC card linking.'
+      : 'Unlock every CV template and link your digital CV to an NFC card with NURSYNC Plus.'}</p></div>
+    ${premiumLink(member)}
+  </section>`;
+}
 
 export function purchaseHistory(requests) {
   return `<section class="card"><h2>Your requests</h2>${requests.length ? requests.map((item) => `<div class="row">

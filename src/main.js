@@ -4,7 +4,7 @@ import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
 import {alertKind, alertTitle, celebrateHire, playSound, setSound, soundEnabled, unlockSound} from './feedback.js';
 import {jobEditorPage, jobEditorPreview, jobListingsPage, listingEditorData, listingPayload} from './job-listing.js';
-import {cardOrder, hasPlus, membershipPage, purchaseAdmin} from './membership.js';
+import {cardOrder, hasPlus, membershipPage, premiumLink, purchaseAdmin} from './membership.js';
 import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
@@ -203,9 +203,11 @@ function shell(page, content) {
           ${submit('Search')}</form>`
           : `<span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>`}
         <div class="actions top-actions">
+          ${nurse ? premiumLink(state.member, 'premium-header-desktop') : ''}
           ${nurse ? notificationBell() : ''}
           ${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
         </div>
+        ${nurse && !swipeRoutes.has(page) ? `<div class="premium-header-mobile">${premiumLink(state.member)}</div>` : ''}
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}${nurse ? desktopAuth : ''}</nav>
         ${nurse ? headerAlertMarkup() : ''}
@@ -362,7 +364,7 @@ async function getPage(page, params, renderId) {
   if (nurseHome || page === 'insights') {
     if (!allowed('nurse')) return accountGate('Career Insights', 'nurse');
     const [overview] = await Promise.all([careerOverview(), nurseHome ? syncCareerReminders() : null]);
-    return nurseHome ? dashboardPage(overview) : insightsPage(overview);
+    return nurseHome ? dashboardPage(overview, member) : insightsPage(overview);
   }
   if (page === 'activity') return allowed('nurse')
     ? activityPage(await careerRows('career_activity', 'created_at', 1000), params) : accountGate('Recent Activity', 'nurse');

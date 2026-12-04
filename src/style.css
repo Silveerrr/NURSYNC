@@ -91,6 +91,18 @@ p { margin: 0 0 .75rem; }
 }
 .workspace-label { color: var(--muted); font-size: .92rem; font-weight: 650; }
 .topbar-leading { display: flex; align-items: center; gap: .65rem; }
+.button.premium-button { color: white; background: #147342; border-color: #147342; }
+.button.premium-button:hover { color: white; background: #105e36; border-color: #105e36; }
+.premium-header-mobile { display: none; }
+.premium-promotion { background: #f2faf4; border-color: #c8e5d1; }
+.premium-promotion p { margin-bottom: 0; }
+.premium-promotion .button { flex-shrink: 0; min-height: 44px; }
+@media (max-width: 900px) {
+  .nurse-shell .topbar { flex-wrap: wrap; }
+  .topbar .premium-header-desktop { display: none; }
+  .premium-header-mobile { display: flex; flex: 0 0 100%; justify-content: flex-end; }
+  .premium-header-mobile .button { min-height: 44px; }
+}
 .mobile-brand, .topbar .menu-button, .topbar .sidebar-toggle, #mobile-menu { display: none; }
 .content { width: 100%; max-width: 1210px; flex: 1; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem); }
 .content:focus { outline: none; }

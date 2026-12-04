@@ -4,6 +4,7 @@ import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
 import {coursePhoto} from './listing-photos.js';
 import {faq, guides, prcPrograms} from './content.js';
+import {premiumPromotion} from './membership.js';
 import {dateLabel, manilaDate, safeUrl, ticketCategories} from './model.js';
 import {swipeDeck} from './swipe.js';
 import {action, badge, checkbox, credentials, emailField, empty, external, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
@@ -23,6 +24,7 @@ export function home(member) {
         ${submit('Search jobs')}
       </form>
     </section>
+    ${!member ? premiumPromotion() : ''}
     <nav class="landing-tools" aria-label="Career tools">
     ${[
       ['cv', 'CV Creator', 'Create a professional nursing CV and download it as a PDF.'],

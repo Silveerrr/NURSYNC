@@ -770,6 +770,7 @@ try {
 
   await visitor.goto(base + '#home');
   await shown(visitor.getByRole('heading', {name: /Sync your skills/}));
+  await shown(visitor.getByRole('link', {name:'Try Premium for P249/month', exact:true}));
   for (const width of [320, 375, 390, 430]) {
     await visitor.setViewportSize({width, height: 750});
     const geometry = await visitor.locator('.top-actions').evaluate((actions) => {
@@ -925,6 +926,14 @@ try {
   await shown(page.getByText('CV saved.',{exact:true}));
   assert.match(cv.photo_override,/^data:image\/jpeg;base64,/);
   nursePlus = false;
+  await page.setViewportSize({width:320,height:780});
+  await page.goto(base + '#home');
+  await shown(page.getByRole('heading',{name:'NURSYNC Plus',exact:true}));
+  const upgrade = page.getByRole('banner').getByRole('link',{name:'Try Premium for P249/month',exact:true});
+  await shown(upgrade);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await upgrade.click();
+  await shown(page.getByRole('heading',{name:'Subscription',exact:true}));
   await page.goto(base + '#nfc');
   await shown(page.getByText('Activate NFC with NURSYNC Plus for ₱249 per month.'));
   await page.getByRole('link',{name:'View subscription',exact:true}).click();

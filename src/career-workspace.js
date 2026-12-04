@@ -1,4 +1,5 @@
 import {applicationStatuses, dateLabel, manilaDate, safeUrl} from './model.js';
+import {premiumPromotion} from './membership.js';
 import {action, badge, empty, field, heading, html, nav, select, submit} from './ui.js';
 
 const dayFormat = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Manila', dateStyle: 'short'});
@@ -135,7 +136,7 @@ function recommendations({profile, cv, matches, applications}) {
   </ul>`;
 }
 
-export function dashboardPage(data) {
+export function dashboardPage(data, member) {
   const stats = counts(data);
   const firstName = data.profile?.name?.trim().split(/\s+/)[0];
   const metrics = [['Profile completion', stats.score + '%', 'profile'], ['NURSYNC job matches', stats.matches, 'matching'],
@@ -148,6 +149,7 @@ export function dashboardPage(data) {
       </header>
       <div class="career-metrics">${metrics.map(([label, value, route]) => `<a class="metric" href="#${route}"><strong>${value}</strong><span>${label}</span></a>`).join('')}</div>
     </section>
+    ${premiumPromotion(member)}
     <div class="career-grid"><div class="career-column">
       <section class="card"><h2>Quick access</h2><div class="actions">${nav('cv', 'CV Creator', 'outline')}${nav('nfc', 'Digital CV', 'outline')}
         ${nav('applications', 'Applications', 'outline')}${nav('cpd', 'CPD Finder', 'outline')}${nav('insights', 'Career Insights', 'outline')}</div></section>
