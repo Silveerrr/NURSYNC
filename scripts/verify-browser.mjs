@@ -288,6 +288,35 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   const shown = (locator) => locator.waitFor({state: 'visible', timeout: 12000});
   const gone = (locator) => locator.waitFor({state: 'hidden', timeout: 12000});
+  const faqVisitor = await browser.newPage({viewport: {width: 375, height: 750}});
+  const faqRequests = [];
+  await faqVisitor.route('**/api/faq-chat', async (route) => {
+    faqRequests.push(route.request().postDataJSON().messages);
+    if (faqRequests.length === 3) {
+      await route.fulfill({status: 503, json: {error: 'The FAQ assistant is not available yet.'}});
+      return;
+    }
+    await route.fulfill({json: {answer: faqRequests.length === 1 ? 'Save your CV, then enable sharing.' : 'Open My NFC Card.'}});
+  });
+  await faqVisitor.goto(base + '#faq');
+  const faqQuestion = faqVisitor.getByLabel('Your question');
+  const ask = faqVisitor.getByRole('button', {name: 'Ask assistant'});
+  const faqLog = faqVisitor.getByRole('log', {name: 'FAQ conversation'});
+  await faqQuestion.fill('How do I share my CV?');
+  await ask.click();
+  await shown(faqLog.getByText('Save your CV, then enable sharing.'));
+  await faqQuestion.fill('Where do I do that?');
+  await ask.click();
+  await shown(faqLog.getByText('Open My NFC Card.'));
+  assert.deepEqual(faqRequests[1].map(({role}) => role), ['user', 'assistant', 'user']);
+  await faqQuestion.fill('What can I ask?');
+  await ask.click();
+  await shown(faqVisitor.getByText('The FAQ assistant is not available yet.'));
+  assert.equal(await faqQuestion.inputValue(), 'What can I ask?');
+  await shown(faqVisitor.getByText('What is NURSYNC?', {exact: true}));
+  await faqVisitor.goto(base + '#home');
+  await gone(ask);
+  await faqVisitor.close();
   async function checkCvPreview(name) {
     const preview = page.getByRole('region', {name, exact: true});
     await shown(preview);

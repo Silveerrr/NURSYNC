@@ -303,6 +303,18 @@ footer {
 .row summary, .faq summary { cursor: pointer; font-weight: 700; }
 .row[open] > summary, .faq details[open] > summary { margin-bottom: .65rem; }
 .faq details + details { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .8rem; }
+.faq-chat textarea { min-height: 4.75rem; resize: vertical; }
+.faq-chat-log {
+  display: grid; gap: .65rem; max-height: min(32rem, 55vh); overflow-y: auto;
+  background: var(--pale); border: 1px solid var(--line); border-radius: .75rem;
+  margin-bottom: 1rem; padding: .75rem;
+}
+.faq-chat-message { width: fit-content; max-width: min(94%, 65ch); padding: .65rem .85rem; border-radius: .65rem; }
+.faq-chat-question { justify-self: end; background: var(--mint); }
+.faq-chat-answer { background: var(--white); border: 1px solid var(--line); }
+.faq-chat-message p { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.faq-chat-privacy, .faq-chat-status { font-size: .875rem; margin-top: .7rem; }
+.faq-chat-status:empty { margin: 0; }
 .link-list { display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; margin-top: .8rem; }
 .field { display: grid; gap: .35rem; margin-bottom: .9rem; color: var(--ink); font-size: .93rem; font-weight: 680; min-width: 0; }
 input:not([type="checkbox"]), select, textarea {

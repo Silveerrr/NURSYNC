@@ -2,6 +2,7 @@ import './style.css';
 import brandMark from './assets/nursync-mark.png';
 import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
+import {askFAQ} from './faq-chat.js';
 import {alertKind, alertTitle, celebrateHire, playSound, setSound, soundEnabled, unlockSound} from './feedback.js';
 import {jobEditorPage, jobEditorPreview, jobListingsPage, listingEditorData, listingPayload} from './job-listing.js';
 import {cardOrder, hasPlus, membershipPage, premiumLink, purchaseAdmin, reviewCardOrder, showCardReceipt} from './membership.js';
@@ -642,11 +643,17 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     }
     const filters = live ? root.querySelector('form[data-filter]') : null;
     const filterValues = filters ? values(filters) : null;
+    const faqChat = page === 'faq' && !accessChanged ? root.querySelector('.faq-chat') : null;
+    const chatFocus = faqChat?.contains(document.activeElement) ? document.activeElement : null;
     state.view = view;
     state.unreadAlerts = notices.total;
     state.recentAlerts = notices.recent;
     state.edited = false;
     shell(page, content);
+    if (faqChat) {
+      root.querySelector('.faq-chat').replaceWith(faqChat);
+      chatFocus?.focus({preventScroll: true});
+    }
     const jobForm = root.querySelector('form[data-form="job-editor"]');
     if (jobForm) {
       jobEditors.set(jobForm, {step: 0, photo: state.jobEditorData.listing_photo || null, oldSalary: state.jobEditorData.old_salary || '',
@@ -943,6 +950,11 @@ async function mutate(form, data) {
 
 async function handleSubmit(event) {
   const form = event.target;
+  if (form.matches('form[data-faq-chat-form]')) {
+    event.preventDefault();
+    await askFAQ(form);
+    return;
+  }
   if (!form.matches('form[data-form], form[data-filter]')) return;
   event.preventDefault();
   if (!form.dataset.form) return;

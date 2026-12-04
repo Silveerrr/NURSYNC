@@ -4,6 +4,7 @@ import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
 import {coursePhoto} from './listing-photos.js';
 import {faq, guides, prcPrograms} from './content.js';
+import {faqChat} from './faq-chat.js';
 import {premiumPromotion} from './membership.js';
 import {dateLabel, manilaDate, safeUrl, ticketCategories} from './model.js';
 import {swipeDeck} from './swipe.js';
@@ -68,6 +69,7 @@ export function accessPage(page, parameters, ready, recovery) {
 
 export function faqPage() {
   return heading('Frequently asked questions', '', nav('contact', 'Contact us', 'secondary'))
+    + faqChat()
     + `<section class="card faq">${faq.map(([question, answer], index) => `<details>
       <summary>${html(question)}</summary><p>${html(answer)}</p>
       ${index === faq.length - 1 ? `<p><a href="#contact">Contact Us</a>${config.supportEmail ? ` · <a href="mailto:${html(config.supportEmail)}">${html(config.supportEmail)}</a>` : ''}</p>` : ''}
