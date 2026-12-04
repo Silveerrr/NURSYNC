@@ -131,6 +131,8 @@ footer {
 .spaced { margin-top: 1.25rem; }
 .empty { color: var(--muted); }
 .notice { padding: .75rem 1rem; color: #654618; background: #fff7e6; border-radius: .65rem; }
+.nfc-photo-note { margin-bottom: .75rem; }
+.nfc-photo-note p:last-child { margin-bottom: 0; }
 .live-update { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .badge {

@@ -28,7 +28,8 @@ const days = new Date().toISOString().slice(0, 10);
 const alerts = [];
 const saved = [];
 const savedPrograms = [];
-const photo = 'data:image/jpeg;base64,' + (await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url))).toString('base64');
+const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url));
+let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
 
 Object.assign(process.env, {
@@ -119,6 +120,7 @@ try {
     } else if (path === '/rest/v1/members') {
       data = [{id, role: 'nurse', notify_applications: true}];
     } else if (path === '/rest/v1/profiles') {
+      if (request.method() === 'PATCH' && Object.hasOwn(body, 'photo')) photo = body.photo;
       data = [{id, name: 'Ada Cruz, RN', photo, data: {skills: 'BLS, Triage', years: 3}}];
     } else if (path === '/rest/v1/cvs') {
       if (request.method() === 'PATCH') {
@@ -320,9 +322,24 @@ try {
   await visitor.goto(base + '?card=' + cardId);
   await shown(visitor.locator('.resume-executive'));
   await gone(visitor.locator('.resume-photo'));
+  await shown(page.getByText('Your saved profile picture is hidden on the NFC CV.'));
+  photo = null;
+  await change('profiles', 'UPDATE', 'id=eq.' + id);
+  await shown(page.getByText(/No profile picture is saved/));
+  await page.getByRole('link', {name: 'Add a profile picture'}).click();
+  await page.getByLabel('Profile picture', {exact: true}).setInputFiles({name: 'portrait.jpg', mimeType: 'image/jpeg', buffer: portrait});
+  await page.getByRole('button', {name: 'Save profile'}).click();
+  await shown(page.getByText('Profile saved.', {exact: true}));
+  assert.ok(photo.startsWith('data:image/jpeg;base64,'));
+  await page.goto(base + '#nfc');
+  await page.getByRole('button', {name: 'Change photo visibility'}).click();
+  assert.equal(await page.getByLabel('Show my profile picture on the NFC CV').evaluate((input) => input === document.activeElement), true);
   await page.getByLabel('Show my profile picture on the NFC CV').check();
-  await page.getByRole('button', {name: 'Save visibility'}).click();
+  await shown(page.getByText(/Preview only\. Select Save visibility/));
   await shown(page.locator('.public-preview .resume-photo'));
+  assert.equal(cv.share_card_photo, false);
+  await page.getByRole('button', {name: 'Save visibility'}).click();
+  await gone(page.getByText(/Preview only\. Select Save visibility/));
   await visitor.evaluate(() => window.dispatchEvent(new Event('online')));
   await visitor.waitForFunction(() => document.querySelector('.resume-photo')?.naturalWidth > 0);
   await visitor.goto(base + '?cv=' + shareId);

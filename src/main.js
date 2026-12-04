@@ -7,7 +7,7 @@ import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
 import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
-import {cvDocument, cvPage, downloadCV, nfcPage, readCV, renderQR} from './resume.js';
+import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
 const root = document.getElementById('app');
@@ -313,10 +313,11 @@ async function getPage(page, params, renderId) {
   }
   if (page === 'nfc') {
     if (!allowed('nurse')) return accountGate('My NFC Card', 'nurse');
-    const [cv, profile] = await Promise.all([ownCV(), my('profiles', 'id', 'photo')]);
+    const [saved, profile] = await Promise.all([ownCV(), my('profiles', 'id', 'photo')]);
+    const cv = {...saved, profilePhoto: profile?.photo};
     if (escapePage(page, renderId)) state.cv = cv;
     const urls = shareLinks(cv);
-    return nfcPage(cv, urls, supportsCardTools(urls.card), profile?.photo);
+    return nfcPage(cv, urls, supportsCardTools(urls.card));
   }
   if (page === 'settings') return member
     ? settingsPage(member, state.session.user, allowed('nurse') ? await ownCV() : null) : accountGate('Account Settings');
@@ -695,6 +696,9 @@ function handleInput(event) {
     state.draft = {document, revision};
     root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: state.profile?.photo});
   }
+  if (form.dataset.form === 'sharing' && input.name === 'card_photo' && event.type === 'change') {
+    root.querySelector('#nfc-cv-preview').innerHTML = nfcPreview(state.cv, input.checked);
+  }
   if (form.dataset.form === 'application-status' && input.name === 'next_status') {
     updateInterview(form);
   }
@@ -767,6 +771,12 @@ async function operateCard(writing) {
 }
 
 async function clickAction(target, id) {
+  if (target === 'card-photo-setting') {
+    const setting = root.querySelector('input[name="card_photo"]');
+    setting?.scrollIntoView({block: 'center'});
+    setting?.focus({preventScroll: true});
+    return;
+  }
   if (target === 'download-cv') {
     return downloadCV({...readCV(root.querySelector('form[data-form="cv"]')), photo: state.profile?.photo});
   }

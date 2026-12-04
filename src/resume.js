@@ -78,23 +78,40 @@ export function cvPage(document, authenticated, cloudReady, revision) {
     </div>`;
 }
 
-export function sharingControls(cv, photo) {
+export function sharingControls(cv) {
   return `<form data-form="sharing">
     ${checkbox('visible', 'Allow anyone with the link to view my CV', cv.visible)}
     ${checkbox('contacts', 'Show the email and phone entered in my CV', cv.share_contacts)}
     ${Object.hasOwn(cv, 'share_card_photo') ? checkbox('card_photo', 'Show my profile picture on the NFC CV', cv.share_card_photo) : ''}
-    ${!photo ? `<p class="muted">${nav('profile', 'Add a profile picture', 'outline')}</p>` : ''}
     <p class="muted">Review what is shared below. Keep private details out of text fields that appear in your CV.</p>
     ${submit('Save visibility')}
   </form>`;
 }
 
-export function nfcPage(cv, urls, directNfc, photo) {
+export function nfcPreview(cv, showPhoto = cv.share_card_photo) {
+  const photo = profilePhoto(cv.profilePhoto);
+  let status = '';
+  if (!photo) {
+    status = `<p>No profile picture is saved. Add one in My Profile to include it on your NFC CV.</p>
+      ${nav('profile', 'Add a profile picture', 'outline')}`;
+  } else if (!Object.hasOwn(cv, 'share_card_photo')) {
+    status = '<p>Photo sharing is currently unavailable.</p>';
+  } else if (showPhoto !== cv.share_card_photo) {
+    status = '<p>Preview only. Select Save visibility to update the photo on your NFC link.</p>';
+  } else if (!showPhoto) {
+    status = `<p>Your saved profile picture is hidden on the NFC CV.</p>
+      ${action('card-photo-setting', 'Change photo visibility', '', 'outline')}`;
+  }
+  return (status ? `<div class="notice nfc-photo-note">${status}</div>` : '')
+    + cvDocument({...documentForSharing(cv), photo: showPhoto ? photo : null});
+}
+
+export function nfcPage(cv, urls, directNfc) {
   const cardReady = !!cv.card_id;
   return heading('My NFC Card', 'Share your latest saved CV with a link, QR code, or NFC card.', nav('cv', 'Edit CV', 'secondary'))
     + (cv.data.name ? `<div class="work-grid">
       <section class="card">
-        <h2>CV visibility</h2>${sharingControls(cv, photo)}
+        <h2>CV visibility</h2>${sharingControls(cv)}
         <h2 class="spaced">Direct CV link</h2>
         ${cv.visible ? `<label class="field"><span>Shareable URL</span><input readonly id="direct-url" value="${html(urls.direct)}"></label>
           <div class="actions">${action('copy', 'Copy CV link', 'direct-url')}
@@ -114,9 +131,7 @@ export function nfcPage(cv, urls, directNfc, photo) {
             : 'To program a card, open NURSYNC in Chrome on an NFC-enabled Android phone or use a native NFC writer app.'}</p>
           <p>Once programmed, tap the card with a compatible phone and open the notification to view the CV.</p>
           <p>If you lose your card, revoke its link. Activate a new one for your replacement card.</p>` : ''}
-      </section><section class="card public-preview"><h2>NFC CV preview</h2>${cvDocument({
-        ...documentForSharing(cv), photo: cv.share_card_photo ? photo : null,
-      })}</section>
+      </section><section class="card public-preview"><h2>NFC CV preview</h2><div id="nfc-cv-preview">${nfcPreview(cv)}</div></section>
     </div>` : `<section class="card">${empty('Save a CV to set up sharing and your NFC card.')}${nav('cv', 'Open CV Creator')}</section>`);
 }
 
