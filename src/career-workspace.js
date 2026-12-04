@@ -139,13 +139,17 @@ export function dashboardPage(data) {
   const stats = counts(data);
   const firstName = data.profile?.name?.trim().split(/\s+/)[0];
   const metrics = [['Profile completion', stats.score + '%', 'profile'], ['Job matches', stats.matches, 'matching'],
-    ['Saved jobs', stats.saved, 'jobs?list=saved'], ['Active NURSYNC applications', stats.active, 'applications'],
-    ['External applications logged', stats.external, 'applications'], ['Upcoming interview invitations', stats.interviews, 'calendar?category=interview'],
+    ['Active applications', stats.active, 'applications'], ['Saved jobs', stats.saved, 'jobs?list=saved'],
+    ['External applications', stats.external, 'applications'], ['Interview invitations', stats.interviews, 'calendar?category=interview'],
     ['Self-recorded CPD units', stats.units, 'calendar?category=cpd']];
   const upcoming = scheduledEvents(data.events, data.applications).filter((event) => event.status !== 'cancelled' && Date.parse(event.starts_at) > Date.now()).slice(0, 4);
   return `<div class="career-welcome">${heading(firstName ? 'Welcome, ' + html(firstName) : 'Nurse Dashboard', 'Your applications, schedule, and career progress in one place.', nav('jobs', 'Find jobs', 'secondary'))}</div>
-    <section aria-labelledby="career-snapshot"><h2 id="career-snapshot">Career Snapshot</h2>
-      <div class="career-metrics">${metrics.map(([label, value, route]) => `<a class="card metric" href="#${route}"><strong>${value}</strong><span>${label}</span></a>`).join('')}</div></section>
+    <section class="career-snapshot" aria-labelledby="career-snapshot">
+      <header class="career-snapshot-header"><h2 id="career-snapshot">Career Snapshot</h2>
+        <a href="#insights" class="career-snapshot-link" aria-label="View career insights"><span aria-hidden="true">›</span></a>
+      </header>
+      <div class="career-metrics">${metrics.map(([label, value, route]) => `<a class="metric" href="#${route}"><strong>${value}</strong><span>${label}</span></a>`).join('')}</div>
+    </section>
     <div class="career-grid"><div class="career-column">
       <section class="card"><h2>Quick access</h2><div class="actions">${nav('cv', 'CV Creator', 'outline')}${nav('nfc', 'Digital CV', 'outline')}
         ${nav('applications', 'Applications', 'outline')}${nav('cpd', 'CPD Finder', 'outline')}${nav('insights', 'Career Insights', 'outline')}</div></section>

@@ -469,7 +469,7 @@ function flushRefresh() {
 function animatePageEntry(main) {
   if (!main?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const groups = [
-    '.card', '.catalog-banner', '.swipe-header',
+    '.card', '.career-snapshot', '.catalog-banner', '.swipe-header',
     '.landing-photo', '.landing-search', '.landing-copy > *', '.page-head h1', '.page-head p',
     '.page-head > .button', '.page-head > .actions', '#jooble-listings', '.notice', '.empty',
   ].join(', ');

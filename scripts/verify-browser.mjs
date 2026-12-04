@@ -588,6 +588,16 @@ try {
   await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Home', exact: true}).click();
   await shown(page.getByRole('heading', {name: /Welcome,/}));
   await shown(page.getByRole('heading', {name: 'Career Snapshot'}));
+  const snapshot = page.getByRole('region', {name: 'Career Snapshot'});
+  assert.equal(await snapshot.locator('.metric').count(), 7);
+  assert.equal(await snapshot.getByRole('link', {name: 'View career insights'}).getAttribute('href'), '#insights');
+  await page.setViewportSize({width: 320, height: 780});
+  assert.ok(await snapshot.evaluate((panel) => {
+    const grid = panel.querySelector('.career-metrics');
+    const [profile, jobs, applications, saved] = [...grid.children].map((metric) => metric.offsetTop);
+    return grid.scrollWidth <= grid.clientWidth && profile === jobs && jobs === applications && saved > applications;
+  }));
+  await page.setViewportSize({width: 1280, height: 720});
   await page.getByRole('link', {name: 'Open calendar'}).click();
   await page.setViewportSize({width: 390, height: 780});
   await page.getByLabel('Event title').fill('Prepare for nursing interview');
