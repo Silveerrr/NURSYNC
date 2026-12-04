@@ -29,6 +29,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040006_source_catalog.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040007_catalog_listings.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040008_external_job_applications.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040009_career_workspace.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -41,7 +42,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'career_activity', 'career_events', 'cpd_listings', 'cvs', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -49,6 +50,26 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   }
   assert.equal((await one('select role from public.members where id=$1', ids.nurse)).role, 'nurse');
   await query("update public.members set role = 'admin' where id = $1", ids.admin);
+
+  await t.test('Calendar entries and activity are private and due reminders are deduplicated', async () => {
+    await who('stranger');
+    const insert = "insert into public.career_events (title,category,starts_at,ends_at,reminder_minutes) values ('License reminder','credential',now()+interval '5 minutes',now()+interval '1 hour',15)";
+    await query(insert);
+    await query('select public.sync_career_reminders()');
+    await query('select public.sync_career_reminders()');
+    const notices = await rows("select id, message from public.notifications where category='calendar'");
+    assert.equal(notices.length, 1);
+    await query('update public.notifications set dismissed=true where id=$1', notices[0].id);
+    await query('select public.sync_career_reminders()');
+    assert.equal((await rows("select id from public.notifications where category='calendar' and not dismissed")).length, 0);
+    assert.equal((await one("select detail from public.career_activity where kind='calendar'")).detail, 'License reminder');
+    await assert.rejects(query('update public.career_events set cpd_units=5'), /check constraint/);
+    await who('nurse');
+    assert.deepEqual(await rows('select * from public.career_events'), []);
+    assert.deepEqual(await rows('select * from public.career_activity'), []);
+    await who('employer');
+    await assert.rejects(query(insert), /row-level security/);
+  });
 
   await t.test('External application tracking is private to each nurse', async () => {
     const insert = "insert into public.external_job_applications (listing_key, title, listing_url) values ('lead:1', 'Nurse I', 'https://example.test/job')";
@@ -173,9 +194,9 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await query('insert into public.saved_jobs (job_id) values ($1)', job);
     assert.equal((await one('select job_id from public.saved_jobs')).job_id, job);
     await query('delete from public.saved_jobs where job_id=$1', job);
-    await query('update public.members set notify_applications=false');
     const application = (await one("select public.submit_application($1,'Application note',true) as id", job)).id;
     await assert.rejects(query("select public.submit_application($1,'',false)", job), /already exists/);
+    await query('update public.members set notify_applications=false');
     await who('stranger');
     assert.deepEqual(await rows('select * from public.applications'), []);
     await who('otherEmployer');
@@ -194,10 +215,21 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.deepEqual(await rows('select * from public.jobs'), []);
     await who('nurse');
     assert.equal((await one('select interview_message from public.applications')).interview_message, 'Room 4');
-    const notification = await one('select * from public.notifications');
+    assert.match((await one("select message from public.notifications where message like 'Application submitted%'")).message, /Application submitted/);
+    const notification = await one("select * from public.notifications where message like 'Interview invitation%'");
     assert.match(notification.message, /Interview invitation/);
     await query('update public.notifications set read=true where id=$1', notification.id);
-    assert.equal((await one('select read from public.notifications')).read, true);
+    assert.equal((await one('select read from public.notifications where id=$1', notification.id)).read, true);
+    await query("select public.respond_to_interview($1,'accepted')", application);
+    assert.equal((await one('select interview_response from public.applications')).interview_response, 'accepted');
+    await who('stranger');
+    await assert.rejects(query("select public.respond_to_interview($1,'declined')", application), /Interview unavailable/);
+    await who('nurse');
+    await assert.rejects(query("select public.respond_to_interview($1,'reschedule')", application), /Provide a note/);
+    await query("select public.respond_to_interview($1,'reschedule','Available after 2 PM')", application);
+    await who('employer');
+    assert.equal((await one('select interview_reply from public.applications')).interview_reply, 'Available after 2 PM');
+    await who('nurse');
     assert.equal((await one('select status from public.jobs')).status, 'closed');
     await query("select public.change_application($1,'withdrawn',null,null)", application);
     assert.equal((await one('select status from public.applications')).status, 'withdrawn');

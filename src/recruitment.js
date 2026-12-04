@@ -9,8 +9,15 @@ const markets = ['Philippines', 'International'];
 const workTypes = ['Full-time', 'Part-time', 'Contract'];
 const vacancyDetails = (job) => `<p class="muted">${html(job.company)} · ${html(job.location)} · ${html(job.work_type)}${job.salary ? ' · ' + html(job.salary) : ''}</p>`;
 const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
-const interview = (item) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
-  <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p></div>` : '';
+const interviewResponses = {accepted: 'Accepted', declined: 'Declined', reschedule: 'New time requested'};
+const interview = (item, canRespond = false) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
+  <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p>
+  ${Object.hasOwn(interviewResponses, item.interview_response) ? `<p>${badge(interviewResponses[item.interview_response])}</p>` : ''}
+  ${item.interview_reply ? `<p class="prose">${html(item.interview_reply)}</p>` : ''}
+  ${canRespond && Date.parse(item.interview_at) > Date.now() ? `<form data-form="interview-response" data-id="${html(item.id)}">
+    ${select('response', 'Respond to interview', [['accepted', 'Accept'], ['reschedule', 'Request a different time'], ['declined', 'Decline']], item.interview_response ?? 'accepted')}
+    ${field('reply', 'Note for the employer if requesting a different time', item.interview_reply, {max: 1000})}
+    ${submit('Send response')}</form>` : ''}</div>` : '';
 
 export function jobCards(jobs, saved, jooble, {search = '', market = '', list = '', hasLeads = false} = {}) {
   const usingSamples = !jobs.length && !jooble?.jobs?.length && (!hasLeads || market === 'International') && list !== 'saved';
@@ -31,7 +38,7 @@ function vacancyCard(job, saved, match, sample = false, position = 0) {
     ${sample ? badge('Sample job') : ''}
     ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
     ${match ? `<p>${match.met} of ${match.total} listed criteria met${match.matched.length ? ' · ' + match.matched.map(html).join(', ') : ''}
-      ${job.min_years && match.meetsYears ? ' · Experience requirement met' : ''}</p>` : ''}
+      ${job.min_years && match.meetsYears ? ' · Experience requirement met' : ''}${match.locationMatch ? ' · Preferred location' : ''}</p>` : ''}
     ${saved ? badge('Saved') : ''}
     ${photo && !sample ? `<div class="catalog-card-action">${nav(vacancyLink(job.id), 'View job', 'outline')}</div>` : ''}</div>
     ${match ? `<div>${nav(vacancyLink(job.id), 'View job', 'outline')}</div>` : ''}
@@ -158,9 +165,12 @@ export function matchesPage(matches) {
       : empty('No current jobs match the skills or experience in your profile.'));
 }
 
-export function applicationsPage(applications, external) {
+export function applicationsPage(applications, external, status = '') {
+  const filtered = Object.hasOwn(applicationStatuses, status);
+  if (filtered) applications = applications.filter((item) => item.status === status);
   return heading('Applications', 'Track your applications and open interview invitations here.')
-    + (external === null ? '' : `<section aria-labelledby="external-applications">
+    + (filtered ? `<p>Showing ${html(applicationStatuses[status].toLowerCase())} applications. ${nav('applications', 'All applications', 'outline')}</p>` : '')
+    + (filtered || external === null ? '' : `<section aria-labelledby="external-applications">
       <h2 id="external-applications">Applications outside NURSYNC</h2>
       <p class="muted">After sending your résumé on an external site, use Mark as applied in Find Jobs. These entries are private and tracked by you.</p>
       ${external.length ? external.map((item) => `<article class="card">
@@ -176,10 +186,10 @@ export function applicationsPage(applications, external) {
     + (applications.length ? applications.map((item) => `<section class="card">
       <div class="listing"><div><h2>${html(item.jobs?.title ?? 'Vacancy')}</h2><p>${html(item.jobs?.company)} · Sent ${dateLabel(item.created_at)}</p></div>
       <div>${badge(applicationStatuses[item.status])}</div></div>
-      ${interview(item)}
+      ${interview(item, Object.hasOwn(item, 'interview_response'))}
       <div class="actions">${nav(vacancyLink(item.job_id), 'View vacancy', 'outline')}
         ${nextApplicationStatuses[item.status] ? action('withdraw', 'Withdraw application', item.id, 'danger') : ''}</div>
-    </section>`).join('') : empty('You have no submitted applications.'));
+    </section>`).join('') : empty(filtered ? 'No applications have this status.' : 'You have no submitted applications.'));
 }
 
 const commonFields = [
@@ -196,6 +206,8 @@ const professionalFields = [
   ['years', 'Years of nursing experience', {type: 'number', min: 0, upper: 80, step: '0.1'}],
   ['skills', 'Skills (separate with commas or new lines)', {type: 'textarea', max: 1500}],
   ['certifications', 'Certifications and training', {type: 'textarea', max: 1800}],
+  ['preferred_location', 'Preferred work location', {max: 150}],
+  ['cpd_target', 'Personal CPD target (units)', {type: 'number', min: 0, upper: 999, step: '0.01'}],
 ];
 const employerFields = [
   ['organization', 'Organization name', {max: 160, required: true}],
@@ -214,6 +226,7 @@ export function profilePage(profile, member, email) {
       <p class="muted">Upload a JPEG, PNG, or WebP photo up to 10 MB. Your CV Creator preview and downloaded PDF use your saved profile photo.</p>
       ${profile.photo ? checkbox('remove_photo', 'Remove profile picture', false) : ''}`}
       ${fields.map(([name, label, options]) => field(name, label, profile.data[name], options)).join('')}
+      ${member.role === 'nurse' ? select('career_status', 'Career status', [['', 'Choose a status'], 'Student nurse', 'New graduate', 'Licensed nurse', 'Returning to practice'], profile.data.career_status) : ''}
       ${submit('Save profile')}
     </form></section><aside class="card profile-summary">
       ${profile.photo ? `<img src="${html(profile.photo)}" width="100" height="100" class="profile-photo" alt="">`

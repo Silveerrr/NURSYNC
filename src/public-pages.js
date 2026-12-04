@@ -121,19 +121,19 @@ export function legalPage(page) {
   </article>`;
 }
 
-export function cpdList(list, {search = '', mode = '', savedOnly = false} = {}) {
+export function cpdList(list, {search = '', mode = '', savedOnly = false, nurse = false} = {}) {
   const samples = !savedOnly && !list.length;
   const query = search.toLowerCase();
   const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider, course.venue, course.description]
     .join(' ').toLowerCase().includes(query)
     && (!mode || course.mode === mode));
   const intro = samples ? '<p class="notice cpd-sample-note">Sample programs offer no registration or CPD credit.</p>' : '';
-  return intro + (courses.length ? `<div class="catalog-grid">${courses.map((course) => cpdCard(course, samples, savedOnly)).join('')}</div>`
+  return intro + (courses.length ? `<div class="catalog-grid">${courses.map((course) => cpdCard(course, samples, savedOnly, nurse)).join('')}</div>`
     : empty(savedOnly ? (list.length ? 'No saved programs match your search.' : 'You have no saved CPD programs.')
       : samples ? 'No sample programs match your search.' : 'No CPD listings match your search.'));
 }
 
-function cpdCard(course, sample, canRemove = false) {
+function cpdCard(course, sample, canRemove = false, canSchedule = false) {
   const registration = safeUrl(course.registration_url);
   const past = !sample && (course.end_date || course.start_date) < manilaDate();
   const dates = [course.start_date, course.end_date].filter(Boolean).map((date) => dateLabel(date)).join(' – ');
@@ -147,9 +147,10 @@ function cpdCard(course, sample, canRemove = false) {
           ${course.schedule ? `<p>${html(course.schedule)}</p>` : ''}
           ${course.description ? `<p>${html(course.description)}</p>` : ''}
           <p>${course.source_listing ? '' : 'Accreditation reference '}${html(course.accreditation)}</p>`}
-      ${!sample && (registration || canRemove) ? `<div class="actions catalog-card-action">
+      ${!sample && (registration || canRemove || canSchedule) ? `<div class="actions catalog-card-action">
         ${registration ? external(registration, course.source_listing || past ? 'View program source' : 'Register with provider') : ''}
         ${canRemove ? action('remove-saved-cpd', 'Remove from saved', course.id, 'outline') : ''}
+        ${canSchedule ? nav('calendar?course=' + encodeURIComponent(course.id), 'Add to calendar', 'outline') : ''}
       </div>` : ''}
     </div>
   </article>`;
@@ -175,16 +176,38 @@ export function cpdPage(list, ready, {nurse, savedOnly}) {
       ${ready ? '' : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
       <form class="filters" data-filter="cpd">${field('search', 'Search programs', '', {type: 'search', placeholder: 'Title, provider, or venue'})}
         ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid', 'See provider'])}</form>
-    </section><div id="cpd-results">${cpdList(list, {savedOnly})}</div>
+    </section><div id="cpd-results">${cpdList(list, {savedOnly, nurse})}</div>
   </div>`;
 }
 
-export function alertsPage(notifications) {
-  return heading('Notifications') + (notifications.length ? notifications.map((entry) => `<section class="card listing">
-    <div><p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p><p class="muted">${dateLabel(entry.created_at, true)}</p></div>
-    <div class="actions">${nav('applications', 'View applications', 'outline')}
-    ${entry.read ? '' : action('read-alert', 'Mark as read', entry.id)}</div>
-  </section>`).join('') : empty('You’re all caught up.'));
+export function alertsPage(notifications, params) {
+  const categories = [['', 'All categories'], ['application', 'Applications'], ['interview', 'Interviews'], ['calendar', 'Calendar reminders']];
+  const category = params.get('category') ?? '';
+  const unread = params.get('status') === 'unread';
+  const search = (params.get('search') ?? '').slice(0, 120);
+  const categoryOf = (entry) => entry.category === 'calendar' ? 'calendar' : entry.message.startsWith('Interview invitation') ? 'interview' : 'application';
+  const rows = notifications.filter((entry) => (!unread || !entry.read) && (!category || categoryOf(entry) === category)
+    && entry.message.toLowerCase().includes(search.toLowerCase()));
+  const page = Math.min(Math.max(1, Number.parseInt(params.get('page'), 10) || 1), Math.max(1, Math.ceil(rows.length / 20)));
+  const link = (number) => 'alerts?' + new URLSearchParams({page: String(number), search, category, status: unread ? 'unread' : ''});
+  return heading('Notifications', '', `<div class="actions">${nav('settings', 'Preferences', 'outline')}
+    ${notifications.some((entry) => !entry.read) ? action('read-all-alerts', 'Mark all as read') : ''}</div>`)
+    + `<form class="card career-toolbar" data-form="view-filters">
+      ${field('search', 'Search notifications', search, {type: 'search', max: 120})}
+      ${select('category', 'Notification category', categories, category)}${select('status', 'Read status', [['', 'All'], ['unread', 'Unread']], unread ? 'unread' : '')}
+      ${submit('Apply filters')}</form>`
+    + (rows.length ? rows.slice((page - 1) * 20, page * 20).map((entry) => {
+      const kind = categoryOf(entry);
+      return `<section class="card listing">
+        <div><h2>${kind === 'calendar' ? 'Calendar reminder' : kind === 'interview' ? 'Interview invitation' : 'Application update'}</h2>
+          <p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p><p class="muted">${dateLabel(entry.created_at, true)}</p></div>
+        <div class="actions">${kind === 'calendar' ? nav('calendar?view=agenda', 'View calendar', 'outline')
+          : nav(kind === 'interview' ? 'applications?status=interview' : 'applications', 'View applications', 'outline')}
+          ${entry.read ? '' : action('read-alert', 'Mark as read', entry.id)}
+          ${action('dismiss-alert', 'Delete notification', entry.id, 'outline')}</div></section>`;
+    }).join('') : empty(notifications.length ? 'No notifications match these filters.' : 'You’re all caught up.'))
+    + `<div class="actions">${page > 1 ? nav(link(page - 1), 'Previous page', 'outline') : ''}
+      ${rows.length > page * 20 ? nav(link(page + 1), 'Next page', 'outline') : ''}</div>`;
 }
 
 export function settingsPage(member, user, cv) {

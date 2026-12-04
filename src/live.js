@@ -1,5 +1,8 @@
 const pageTables = {
-  home: [],
+  home: ['profiles', 'cvs', 'jobs', 'saved_jobs', 'applications', 'external_job_applications', 'career_events', 'career_activity'],
+  insights: ['profiles', 'cvs', 'jobs', 'saved_jobs', 'applications', 'external_job_applications', 'career_events'],
+  calendar: ['career_events', 'applications'],
+  activity: ['career_activity'],
   jobs: ['jobs', 'job_leads', 'saved_jobs', 'external_job_applications'],
   swipe: ['jobs', 'saved_jobs'],
   job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
@@ -17,17 +20,17 @@ const pageTables = {
   admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
 };
 const publicTables = new Set(['jobs', 'job_leads', 'cpd_listings']);
-const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'external_job_applications', 'notifications']);
+const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'external_job_applications', 'notifications', 'career_events', 'career_activity']);
 const nurseColumns = {saved_jobs: 'nurse_id', saved_cpd: 'nurse_id', applications: 'nurse_id',
-  external_job_applications: 'nurse_id', notifications: 'nurse_id'};
+  external_job_applications: 'nurse_id', notifications: 'nurse_id', career_events: 'nurse_id', career_activity: 'nurse_id'};
 
 export function pageBindings(page, member) {
   if (!Object.hasOwn(pageTables, page)) return [];
-  const tables = pageTables[page];
+  const tables = page === 'home' && member?.role !== 'nurse' ? [] : pageTables[page];
   if (!member) return tables.filter((table) => publicTables.has(table)).map((table) => ({table}));
   const administrator = member.role === 'admin' && page === 'admin';
   if (member.suspended) return [{table: 'members', filter: 'id=eq.' + member.id}];
-  return [...new Set(['members', ...tables])].flatMap((table) => {
+  return [...new Set(['members', ...tables, ...(member.role === 'nurse' ? ['notifications'] : [])])].flatMap((table) => {
     if (nurseTables.has(table) && member.role !== 'nurse') return [];
     if (publicTables.has(table) || administrator || (table === 'applications' && member.role === 'employer')) return [{table}];
     const column = table === 'tickets' ? 'member_id' : nurseColumns[table] ?? 'id';

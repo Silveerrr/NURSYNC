@@ -100,14 +100,16 @@ export function matchJobs(jobs, profile) {
   const normalize = (value) => value.normalize('NFKC').trim().toLowerCase();
   const skills = new Set(String(profile?.data.skills ?? '').split(/[,;\n]/).map(normalize).filter(Boolean));
   const years = Number(profile?.data.years ?? 0);
+  const preferredLocation = normalize(String(profile?.data.preferred_location ?? ''));
   return jobs.map((job) => {
     const required = [...new Set(job.skills.map(normalize))].filter(Boolean);
     const matched = required.filter((skill) => skills.has(skill));
     const meetsYears = years >= job.min_years;
     const total = required.length + Number(job.min_years > 0);
     const met = matched.length + Number(job.min_years > 0 && meetsYears);
-    return {job, matched, meetsYears, met, total};
-  }).filter(({met}) => met > 0).sort((a, b) => b.met / b.total - a.met / a.total || b.met - a.met);
+    const locationMatch = preferredLocation !== '' && normalize(job.location ?? '').includes(preferredLocation);
+    return {job, matched, meetsYears, met, total, locationMatch};
+  }).filter(({met}) => met > 0).sort((a, b) => b.met / b.total - a.met / a.total || Number(b.locationMatch) - Number(a.locationMatch) || b.met - a.met);
 }
 
 export function manilaDate() {

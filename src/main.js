@@ -2,6 +2,7 @@ import './style.css';
 import brandMark from './assets/nursync-mark.png';
 import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
+import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
@@ -20,6 +21,7 @@ const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'conf
 const routes = new Set([
   'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
   'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'cpd-swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
+  'calendar', 'activity', 'insights',
 ]);
 const swipeRoutes = new Set(['swipe', 'cpd-swipe']);
 const primary = [
@@ -38,6 +40,9 @@ const state = {
   jobLeads: [],
   jooble: null,
   tracked: null,
+  careerEvents: [],
+  unreadAlerts: 0,
+  recentAlerts: [],
   cpd: [],
   saved: [],
   swipeReviewed: new Set(),
@@ -84,7 +89,8 @@ function workspaceLinks(member) {
   if (!role) return [];
   return [
     ...(member.suspended ? [] : [
-      ...(role === 'nurse' ? [['swipe', 'Swipe Jobs'], ['applications', 'Applications'], ['alerts', 'Notifications']] : []),
+      ...(role === 'nurse' ? [['swipe', 'Swipe Jobs'], ['matching', 'Job Matching'], ['applications', 'Applications'],
+        ['calendar', 'Calendar'], ['insights', 'Career Insights'], ['activity', 'Recent Activity'], ['alerts', 'Notifications']] : []),
       ...(role === 'employer' ? [['employer', 'Employer Dashboard']] : []),
       ...(role === 'admin' ? [['admin', 'Admin Dashboard']] : []),
       ['profile', 'My Profile'],
@@ -128,11 +134,23 @@ function navigation(links, page) {
   return links.map(([id, label]) => `<a href="#${id}"${page === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 }
 
+function notificationBell() {
+  const label = `Open notifications, ${state.unreadAlerts} unread`;
+  const icon = `<span aria-hidden="true">🔔</span>${state.unreadAlerts ? `<span class="unread-count">${state.unreadAlerts > 99 ? '99+' : state.unreadAlerts}</span>` : ''}`;
+  return `<details class="notification-preview"><summary class="button outline notification-link" aria-label="${label}">${icon}</summary>
+    <div class="card notification-preview-panel"><h2>Unread notifications</h2>
+      ${state.recentAlerts.length ? `<ul class="career-list">${state.recentAlerts.map(({message, category}) =>
+        `<li><a href="#${category === 'calendar' ? 'calendar?view=agenda' : 'applications'}">${html(message)}</a></li>`).join('')}</ul>`
+        : '<p class="muted">You’re all caught up.</p>'}${nav('alerts', 'View all notifications', 'outline')}</div>
+    </details><a class="button outline notification-link notification-mobile" href="#alerts" aria-label="${label}">${icon}</a>`;
+}
+
 function shell(page, content) {
   const personal = workspaceLinks(state.member);
   const layout = !state.session ? 'public-shell' : state.member?.role === 'nurse' ? 'nurse-shell' : '';
   const sidebarOpen = !!state.session && Boolean(state.sidebarMode);
-  const jobsBoard = page === 'jobs' || (page === 'home' && state.member?.role === 'nurse' && !state.member.suspended);
+  const nurse = state.member?.role === 'nurse' && !state.member.suspended;
+  const dashboard = nurse && page === 'home';
   const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
     : `${nav('login', 'Log in', 'outline desktop-login')}${nav('signup', 'Sign up')}`;
   const mobileItems = state.session ? [...primary, ...personal] : [...primary, ['login', 'Log in']];
@@ -146,14 +164,18 @@ function shell(page, content) {
       <header class="topbar"><div class="topbar-leading">
         ${state.session ? `<button class="button outline sidebar-toggle" type="button" data-action="sidebar" aria-label="${sidebarOpen ? 'Close sidebar' : 'Open sidebar'}" aria-expanded="${sidebarOpen}" aria-controls="desktop-sidebar"><span aria-hidden="true"></span></button>` : ''}
         <div class="mobile-brand">${brand}</div></div>
-        <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
+        ${nurse ? `<form class="career-top-search" data-form="find-jobs" role="search">
+          <input name="search" type="search" maxlength="120" aria-label="Search nursing jobs" placeholder="Search nursing jobs">
+          ${submit('Search')}</form>`
+          : `<span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>`}
         <div class="actions top-actions">
+          ${nurse ? notificationBell() : ''}
           ${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
         </div>
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
-        <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
+        <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}${nurse ? desktopAuth : ''}</nav>
       </header>
-      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : page === 'cv' ? ' cv-content' : jobsBoard ? ' jobs-content' : ''}" tabindex="-1">
+      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : page === 'cv' ? ' cv-content' : page === 'jobs' ? ' jobs-content' : dashboard || ['calendar', 'insights'].includes(page) ? ' career-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
           <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>
@@ -161,6 +183,9 @@ function shell(page, content) {
         ${content}
       </main>
       <footer><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Service</a><a href="#contact">Contact Us</a></footer>
+      ${nurse ? `<nav class="career-bottom-nav" aria-label="Quick navigation">${navigation([
+        ['home', 'Home'], ['jobs', 'Jobs'], ['cpd', 'Learn'], ['calendar', 'Calendar'], ['profile', 'Profile'],
+      ], page)}</nav>` : ''}
     </div>
   </div>`;
 }
@@ -230,6 +255,30 @@ async function externalApplicationsQuery(keysOnly = false) {
 }
 const ownCV = () => my('cvs');
 
+async function careerRows(name, order, limit) {
+  const response = await table(name).select('*').order(order, {ascending: name === 'career_events'}).limit(limit);
+  return response.error?.code === 'PGRST205' ? [] : result(response);
+}
+
+async function syncCareerReminders() {
+  const {error} = await requireCloud().rpc('sync_career_reminders');
+  if (error && error.code !== 'PGRST202') throw new Error(error.message);
+}
+
+async function unreadNotifications() {
+  const {data, count} = await table('notifications').select('message,category', {count: 'exact'})
+    .eq('read', false).eq('dismissed', false).order('created_at', {ascending: false}).limit(3);
+  return {total: count ?? data?.length ?? 0, recent: data ?? []};
+}
+
+async function careerOverview() {
+  const [profile, cv, jobs, saved, applications, external, events, activity] = await Promise.all([
+    my('profiles'), ownCV(), jobsQuery(), savedQuery(), applicationsQuery(), externalApplicationsQuery(true),
+    careerRows('career_events', 'starts_at', 1000), careerRows('career_activity', 'created_at', 5),
+  ]);
+  return {profile, cv, saved, matches: matchJobs(jobs, profile), applications, external: external ?? [], events, activity};
+}
+
 async function fetchJooble() {
   try {
     const response = await fetch('/api/jooble', {signal: AbortSignal.timeout(6500)});
@@ -250,6 +299,25 @@ async function getPage(page, params, renderId) {
 
   const nurseHome = page === 'home' && allowed('nurse');
   if (page === 'home' && !nurseHome) return home(member);
+  if (nurseHome || page === 'insights') {
+    if (!allowed('nurse')) return accountGate('Career Insights', 'nurse');
+    const [overview] = await Promise.all([careerOverview(), nurseHome ? syncCareerReminders() : null]);
+    return nurseHome ? dashboardPage(overview) : insightsPage(overview);
+  }
+  if (page === 'activity') return allowed('nurse')
+    ? activityPage(await careerRows('career_activity', 'created_at', 1000), params) : accountGate('Recent Activity', 'nurse');
+  if (page === 'calendar') {
+    if (!allowed('nurse')) return accountGate('Calendar', 'nurse');
+    const courseId = params.get('course');
+    const [personalEvents, applications, course] = await Promise.all([
+      careerRows('career_events', 'starts_at', 1000), applicationsQuery(),
+      isToken(courseId) ? result(table('cpd_listings').select('title,provider,venue,schedule,start_date,end_date,registration_url').eq('id', courseId).eq('published', true).maybeSingle()) : null,
+      syncCareerReminders(),
+    ]);
+    const events = scheduledEvents(personalEvents, applications);
+    if (escapePage(page, renderId)) state.careerEvents = events;
+    return calendarPage(events, params, course);
+  }
   if (page === 'faq') return faqPage();
   if (page === 'career') return careerPage();
   if (page === 'privacy' || page === 'terms') return legalPage(page);
@@ -284,18 +352,15 @@ async function getPage(page, params, renderId) {
     if (escapePage(page, renderId)) state.cpd = visible;
     return cpdPage(visible, cloudReady, {nurse, savedOnly});
   }
-  if (page === 'jobs' || nurseHome) {
-    const [jobs, saved, jooble, profile, leads, trackedRows] = cloudReady
+  if (page === 'jobs') {
+    const [jobs, saved, jooble, leads, trackedRows] = cloudReady
       ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble(),
-        nurseHome ? my('profiles', 'id', 'name') : null,
-        jobLeadsQuery(), allowed('nurse') ? externalApplicationsQuery(true) : null]) : [[], [], null, null, [], null];
+        jobLeadsQuery(), allowed('nurse') ? externalApplicationsQuery(true) : null]) : [[], [], null, [], null];
     const identifiers = saved.map((entry) => entry.job_id);
     const tracked = trackedRows && new Set(trackedRows.map(({listing_key}) => listing_key));
     if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble, jobLeads: leads, tracked});
-    const firstName = profile?.name?.trim().split(/\s+/)[0];
     return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble, {
       leads, tracked,
-      title: nurseHome ? (firstName ? 'Welcome, ' + firstName : 'Nurse Dashboard') : 'Find Jobs',
       list: allowed('nurse') && params.get('list') === 'saved' ? 'saved' : 'all',
     });
   }
@@ -343,10 +408,13 @@ async function getPage(page, params, renderId) {
     return matchesPage(matchJobs(jobs, profile));
   }
   if (page === 'applications') return allowed('nurse')
-    ? applicationsPage(...await Promise.all([applicationsQuery(), externalApplicationsQuery()])) : accountGate('Applications', 'nurse');
-  if (page === 'alerts') return allowed('nurse')
-    ? alertsPage(await result(table('notifications').select('*').order('created_at', {ascending: false})))
-    : accountGate('Notifications', 'nurse');
+    ? applicationsPage(...await Promise.all([applicationsQuery(), externalApplicationsQuery()]), params.get('status')) : accountGate('Applications', 'nurse');
+  if (page === 'alerts') {
+    if (!allowed('nurse')) return accountGate('Notifications', 'nurse');
+    await syncCareerReminders();
+    const notices = await result(table('notifications').select('*').order('created_at', {ascending: false}));
+    return alertsPage(notices.filter(({dismissed}) => !dismissed), params);
+  }
   if (page === 'employer') {
     if (!allowed('employer')) return accountGate('Employer Dashboard', 'employer');
     const [jobs, applications] = await Promise.all([
@@ -432,9 +500,10 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     const previousMember = state.member;
     state.member = member;
     const content = await getPage(page, params, id);
+    const notices = member?.role === 'nurse' && !member.suspended ? await unreadNotifications() : {total: 0, recent: []};
     if (id !== state.renderId) return;
-    workspaceLive?.watch(pageBindings(page === 'home' && member?.role === 'nurse' ? 'jobs' : page, member));
-    const view = [location.hash, member?.id, member?.role, member?.suspended, content];
+    workspaceLive?.watch(pageBindings(page, member));
+    const view = [location.hash, member?.id, member?.role, member?.suspended, JSON.stringify(notices), content];
     if (live && state.view && view.every((entry, index) => entry === state.view[index])) return;
     const accessChanged = previousMember?.id !== member?.id || previousMember?.role !== member?.role
       || previousMember?.suspended !== member?.suspended;
@@ -445,6 +514,8 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     const filters = live ? root.querySelector('form[data-filter]') : null;
     const filterValues = filters ? values(filters) : null;
     state.view = view;
+    state.unreadAlerts = notices.total;
+    state.recentAlerts = notices.recent;
     state.edited = false;
     shell(page, content);
     const nextFilters = root.querySelector('form[data-filter]');
@@ -456,6 +527,10 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
       applyFilter(nextFilters);
     }
     root.querySelectorAll('form[data-form="application-status"]').forEach(updateInterview);
+    if (page === 'profile' && params.has('field') && !live) {
+      const requested = root.querySelector('form[data-form="profile"]')?.elements.namedItem(params.get('field'));
+      if (requested instanceof HTMLElement) requestAnimationFrame(() => requested.focus());
+    }
     document.title = (root.querySelector('h1')?.textContent.trim() || 'NURSYNC') + ' · NURSYNC';
     const qr = document.getElementById('cv-qr');
     if (qr) void renderQR(shareLinks(state.cv).direct, qr).catch(() => { qr.textContent = 'The QR code could not be generated.'; });
@@ -549,7 +624,7 @@ function clearAccount() {
   state.sidebarMode = '';
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
-  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], tracked: null, recovery: false});
+  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], tracked: null, careerEvents: [], unreadAlerts: 0, recentAlerts: [], recovery: false});
 }
 
 async function processPhoto(file) {
@@ -576,6 +651,21 @@ async function processPhoto(file) {
 
 async function mutate(form, data) {
   const {form: target, id} = form.dataset;
+  if (target === 'career-event') {
+    const startsAt = data.start + '+08:00';
+    const endsAt = data.end + '+08:00';
+    if (!(Date.parse(endsAt) > Date.parse(startsAt))) throw new Error('The end time must be after the start time.');
+    const meeting = safeUrl(data.meeting_url);
+    if (data.meeting_url && !meeting) throw new Error('Enter a valid HTTPS meeting link.');
+    if (data.cpd_units && (data.category !== 'cpd' || data.status !== 'completed')) {
+      throw new Error('CPD units can only be entered for a completed CPD activity.');
+    }
+    const record = {title: data.title, category: data.category, starts_at: startsAt, ends_at: endsAt, location: data.location,
+      meeting_url: meeting || null, description: data.description, status: data.status,
+      reminder_minutes: Number(data.reminder_minutes) || null, cpd_units: data.cpd_units === '' ? null : Number(data.cpd_units)};
+    await result(id ? table('career_events').update(record).eq('id', id) : table('career_events').insert(record));
+    return 'Calendar event saved.';
+  }
   if (target === 'cv') {
     if (!state.cv) throw new Error('Sign in as a nurse to save your CV.');
     const document = readCV(form);
@@ -605,6 +695,10 @@ async function mutate(form, data) {
   if (target === 'apply') {
     await rpc('submit_application', {job: id, cover_note: data.cover_note, attach_cv: !!data.attach_cv});
     return 'Application submitted.';
+  }
+  if (target === 'interview-response') {
+    await rpc('respond_to_interview', {application: id, response: data.response, reply: data.reply || null});
+    return 'Interview response sent.';
   }
   if (target === 'post-job') {
     const skills = [...new Set(data.skills.split(',').map((skill) => skill.trim()).filter(Boolean))];
@@ -666,6 +760,10 @@ async function handleSubmit(event) {
     go('jobs?' + new URLSearchParams(values(form)).toString());
     return;
   }
+  if (target === 'view-filters') {
+    go(page + '?' + new URLSearchParams(values(form)));
+    return;
+  }
   const auth = authPages.has(target) || ['password', 'delete-account'].includes(target);
   const controls = [...form.querySelectorAll('button[type="submit"]')];
   const data = values(form);
@@ -679,6 +777,7 @@ async function handleSubmit(event) {
       const feedback = await mutate(form, data);
       if (route()[0] === page) {
         if (target === 'cv' && event.submitter?.value === 'share') go('nfc');
+        else if (target === 'career-event') go('calendar?' + new URLSearchParams({date: data.start.slice(0, 10), view: 'day'}));
         else await render({keepPosition: true});
       }
       notify(feedback);
@@ -701,7 +800,8 @@ function applyFilter(form) {
     document.getElementById('job-leads').innerHTML = jobLeadCards(state.jobLeads, externalFilters);
     document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, externalFilters);
   } else if (form.dataset.filter === 'cpd') {
-    document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, {...filters, savedOnly: route()[1].get('list') === 'saved'});
+    const nurse = state.member?.role === 'nurse' && !state.member.suspended;
+    document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, {...filters, nurse, savedOnly: route()[1].get('list') === 'saved'});
   }
 }
 
@@ -797,6 +897,18 @@ async function operateCard(writing) {
 }
 
 async function clickAction(target, id) {
+  if (target === 'export-career-event') {
+    const event = state.careerEvents.find((entry) => entry.id === id);
+    if (event) exportCalendarEvent(event);
+    return;
+  }
+  if (target === 'delete-career-event') {
+    await result(table('career_events').delete().eq('id', id));
+    notify('Calendar event removed.');
+    const params = route()[1];
+    params.delete('edit');
+    return go('calendar?' + params);
+  }
   if (target === 'reset-cv-colors') {
     const inputs = [...root.querySelectorAll('[data-color-template]:not([hidden]) input')];
     for (const input of inputs) input.value = input.dataset.defaultColor;
@@ -884,6 +996,8 @@ async function clickAction(target, id) {
     notify('Application withdrawn.');
   }
   if (target === 'read-alert') await result(table('notifications').update({read: true}).eq('id', id));
+  if (target === 'read-all-alerts') await result(table('notifications').update({read: true}).eq('read', false).eq('dismissed', false));
+  if (target === 'dismiss-alert') await result(table('notifications').update({dismissed: true}).eq('id', id));
   if (target === 'close-job') {
     if (!window.confirm('Close this vacancy to new applications?')) return;
     await rpc('review_job', {job: id, decision: 'closed', note: ''});

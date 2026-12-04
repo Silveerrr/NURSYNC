@@ -30,6 +30,7 @@ const alerts = [];
 const saved = [];
 const savedPrograms = [];
 const externalApplications = new Map();
+const calendarEvents = [];
 const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url));
 let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
@@ -160,6 +161,14 @@ try {
       data = saved;
     } else if (path === '/rest/v1/applications') {
       data = [];
+    } else if (path === '/rest/v1/career_events') {
+      if (request.method() === 'POST') calendarEvents.push({id: cardId, ...body});
+      if (request.method() === 'DELETE') calendarEvents.length = 0;
+      data = calendarEvents;
+    } else if (path === '/rest/v1/career_activity') {
+      data = [];
+    } else if (path === '/rest/v1/rpc/sync_career_reminders') {
+      data = null;
     } else if (path === '/rest/v1/external_job_applications') {
       if (request.method() === 'POST') externalApplications.set(body.listing_key, {...body, created_at: new Date().toISOString()});
       if (request.method() === 'DELETE') {
@@ -174,6 +183,12 @@ try {
     } else if (path === '/rest/v1/tickets') {
       data = [];
     } else if (path === '/rest/v1/notifications') {
+      const params = new URL(request.url()).searchParams;
+      if (params.get('read') === 'eq.false' && request.method() === 'GET') {
+        const unread = alerts.filter((entry) => !entry.read && !entry.dismissed);
+        return route.fulfill({json: unread.slice(0, 3), headers: {'Content-Range': '*/' + unread.length, 'Access-Control-Expose-Headers': 'Content-Range'}});
+      }
+      if (request.method() === 'PATCH') alerts.forEach((entry) => Object.assign(entry, body));
       data = alerts;
     } else if (path === '/rest/v1/cpd_listings') {
       data = catalogPublished ? [{id: shareId, title: 'Patient Safety', provider: 'Teaching Center', kind: 'Webinar', mode: 'Online',
@@ -559,13 +574,36 @@ try {
   await shown(page.getByText('No CPD listings match your search.'));
   await openSidebar.click();
   await page.getByRole('link', {name: 'Notifications', exact: true}).click();
-  await shown(page.getByText('You’re all caught up.'));
+  await shown(page.locator('main').getByText('You’re all caught up.'));
   alerts.push({id: shareId, message: 'Interview invitation for Staff nurse', created_at: new Date().toISOString(), read: false});
   await change('notifications', 'INSERT', 'nurse_id=eq.' + id);
-  await shown(page.getByText('Interview invitation for Staff nurse'));
+  await shown(page.locator('main').getByText('Interview invitation for Staff nurse'));
+  const notificationBell = page.locator('summary[aria-label="Open notifications, 1 unread"]');
+  await notificationBell.click();
+  await shown(page.getByRole('link', {name: 'View all notifications'}));
+  await notificationBell.click();
+  await page.getByRole('button', {name: 'Mark all as read'}).click();
+  await shown(page.locator('summary[aria-label="Open notifications, 0 unread"]'));
   await openSidebar.click();
   await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Home', exact: true}).click();
   await shown(page.getByRole('heading', {name: /Welcome,/}));
+  await shown(page.getByRole('heading', {name: 'Career Snapshot'}));
+  await page.getByRole('link', {name: 'Open calendar'}).click();
+  await page.setViewportSize({width: 390, height: 780});
+  await page.getByLabel('Event title').fill('Prepare for nursing interview');
+  await page.getByRole('button', {name: 'Save event'}).click();
+  await shown(page.getByRole('heading', {name: 'Prepare for nursing interview'}));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.reload();
+  await shown(page.getByRole('heading', {name: 'Prepare for nursing interview'}));
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Export .ics'}).click();
+  assert.equal((await download).suggestedFilename(), 'nursync-event.ics');
+  await page.getByRole('link', {name: 'Edit event'}).click();
+  await page.getByRole('button', {name: 'Delete event'}).click();
+  await gone(page.getByRole('heading', {name: 'Prepare for nursing interview'}));
+  await page.setViewportSize({width: 1280, height: 720});
+  await page.goto(base + '#jobs');
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
   await openSidebar.click();
   await page.keyboard.press('Escape');
