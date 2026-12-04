@@ -187,6 +187,18 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   const shown = (locator) => locator.waitFor({state: 'visible', timeout: 12000});
   const gone = (locator) => locator.waitFor({state: 'hidden', timeout: 12000});
+  async function checkCvPreview(name) {
+    const preview = page.getByRole('region', {name, exact: true});
+    await shown(preview);
+    assert.deepEqual(await preview.evaluate((frame) => {
+      frame.scrollTop = 80;
+      return {
+        scrolls: frame.scrollTop > 0,
+        fits: frame.scrollWidth <= frame.clientWidth,
+        documentTypeSize: getComputedStyle(frame.querySelector('.resume')).fontSize,
+      };
+    }), {scrolls: true, fits: true, documentTypeSize: '14px'});
+  }
 
   await page.goto(base);
   const intro = page.locator('.brand-intro.intro-ready');
@@ -352,6 +364,7 @@ try {
   await shown(page.getByRole('button', {name: 'Refresh data'}));
   assert.equal(await page.getByLabel('Professional summary').inputValue(), 'Updated CV for cross-device sharing.');
   await shown(page.locator('#cv-preview .resume-nursing'));
+  await checkCvPreview('Live preview');
   const nursingPdfPending = page.waitForEvent('download');
   await page.getByRole('button', {name: 'Download PDF'}).click();
   const nursingPdf = await nursingPdfPending;
@@ -363,6 +376,10 @@ try {
   await shown(visitor.locator('.resume-nursing'));
   assert.equal(await page.getByLabel('NFC card URL').inputValue(), card);
   await shown(page.locator('.public-preview .resume-nursing .resume-photo'));
+  await checkCvPreview('NFC CV preview');
+  await page.setViewportSize({width: 390, height: 780});
+  await checkCvPreview('NFC CV preview');
+  await page.setViewportSize({width: 1280, height: 720});
   await visitor.goto(base + '?card=' + cardId);
   await shown(visitor.locator('.resume-nursing .resume-photo'));
   await page.getByLabel('Show my profile picture on the NFC CV').uncheck();

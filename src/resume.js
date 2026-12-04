@@ -74,7 +74,9 @@ export function cvPage(document, authenticated, cloudReady, revision) {
           ? 'Log in with a nurse account to save and share your CV. This draft is available during this visit.'
           : 'You can edit, preview, and download a CV here. Saving and sharing require a connected cloud project.'}</p>`}
       </form></section>
-      <section class="card preview-panel"><h2 class="section-heading">Live preview</h2><div id="cv-preview">${cvDocument(document)}</div></section>
+      <section class="card preview-panel"><h2 class="section-heading" id="cv-preview-title">Live preview</h2>
+        <div id="cv-preview" class="cv-preview-viewport" role="region" aria-labelledby="cv-preview-title" tabindex="0">${cvDocument(document)}</div>
+      </section>
     </div>`;
 }
 
@@ -103,7 +105,9 @@ export function nfcPreview(cv, showPhoto = cv.share_card_photo) {
       ${action('card-photo-setting', 'Change photo visibility', '', 'outline')}`;
   }
   return (status ? `<div class="notice nfc-photo-note">${status}</div>` : '')
-    + cvDocument({...documentForSharing(cv), photo: showPhoto ? photo : null});
+    + `<div class="cv-preview-viewport" role="region" aria-labelledby="nfc-preview-title" tabindex="0">
+      ${cvDocument({...documentForSharing(cv), photo: showPhoto ? photo : null})}
+    </div>`;
 }
 
 export function nfcPage(cv, urls, directNfc) {
@@ -131,7 +135,7 @@ export function nfcPage(cv, urls, directNfc) {
             : 'To program a card, open NURSYNC in Chrome on an NFC-enabled Android phone or use a native NFC writer app.'}</p>
           <p>Once programmed, tap the card with a compatible phone and open the notification to view the CV.</p>
           <p>If you lose your card, revoke its link. Activate a new one for your replacement card.</p>` : ''}
-      </section><section class="card public-preview"><h2>NFC CV preview</h2><div id="nfc-cv-preview">${nfcPreview(cv)}</div></section>
+      </section><section class="card public-preview"><h2 id="nfc-preview-title">NFC CV preview</h2><div id="nfc-cv-preview">${nfcPreview(cv)}</div></section>
     </div>` : `<section class="card">${empty('Save a CV to set up sharing and your NFC card.')}${nav('cv', 'Open CV Creator')}</section>`);
 }
 
