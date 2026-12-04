@@ -1,10 +1,12 @@
 import './style.css';
+import brandMark from './assets/nursync-mark.png';
+import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
-import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage} from './recruitment.js';
+import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
@@ -17,7 +19,7 @@ const hasShare = currentUrl.searchParams.has('cv') || currentUrl.searchParams.ha
 const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'confirm-email']);
 const routes = new Set([
   'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
-  'privacy', 'terms', 'profile', 'settings', 'matching', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
+  'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
 ]);
 const primary = [
   ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
@@ -34,6 +36,7 @@ const state = {
   jooble: null,
   cpd: [],
   saved: [],
+  swipeReviewed: new Set(),
   cv: null,
   profile: null,
   cardOperation: null,
@@ -76,7 +79,7 @@ function workspaceLinks(member) {
   if (!role) return [];
   return [
     ...(member.suspended ? [] : [
-      ...(role === 'nurse' ? [['applications', 'Applications'], ['alerts', 'Notifications']] : []),
+      ...(role === 'nurse' ? [['swipe', 'Swipe Jobs'], ['applications', 'Applications'], ['alerts', 'Notifications']] : []),
       ...(role === 'employer' ? [['employer', 'Employer Dashboard']] : []),
       ...(role === 'admin' ? [['admin', 'Admin Dashboard']] : []),
       ['profile', 'My Profile'],
@@ -85,7 +88,27 @@ function workspaceLinks(member) {
   ];
 }
 
-const brand = `<a class="brand" href="#home" aria-label="NURSYNC home"><span class="brand-mark" aria-hidden="true">N</span><span>NUR<span>SYNC</span></span></a>`;
+const logo = `<img class="brand-mark" src="${brandMark}" alt=""><img class="brand-wordmark" src="${wordmark}" alt="">`;
+const brand = `<a class="brand" href="#home" aria-label="NURSYNC home">${logo}</a>`;
+
+function playIntro() {
+  if ((location.hash && location.hash !== '#home') || otpCallback() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    if (sessionStorage.getItem('nursync-intro-seen')) return;
+    sessionStorage.setItem('nursync-intro-seen', 'true');
+  } catch {
+    // The intro can still play when browser storage is blocked.
+  }
+  const intro = document.createElement('div');
+  intro.className = 'brand-intro';
+  intro.setAttribute('aria-hidden', 'true');
+  intro.innerHTML = `<div class="brand-intro-logo">${logo}</div>`;
+  document.body.append(intro);
+  intro.addEventListener('animationend', (event) => {
+    if (event.target === intro) intro.remove();
+  });
+  setTimeout(() => intro.remove(), 2000);
+}
 
 function navigation(links, page) {
   return links.map(([id, label]) => `<a href="#${id}"${page === id ? ' aria-current="page"' : ''}>${label}</a>`).join('');
@@ -161,7 +184,7 @@ async function initializeShared() {
     shown = content;
     document.title = cv ? `${cv.data.name} · NURSYNC CV` : 'CV unavailable · NURSYNC';
     root.innerHTML = `<main id="main" class="shared-page">
-      <a class="brand" href="${html(appPath)}"><span class="brand-mark" aria-hidden="true">N</span><span>NUR<span>SYNC</span></span></a>
+      <a class="brand" href="${html(appPath)}" aria-label="NURSYNC home">${logo}</a>
       ${content}
     </main>`;
   }
@@ -231,7 +254,13 @@ async function getPage(page, params, renderId) {
     const firstName = profile?.name?.trim().split(/\s+/)[0];
     return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble, {
       title: nurseHome ? (firstName ? 'Welcome, ' + firstName : 'Nurse Dashboard') : 'Find Jobs',
+      list: allowed('nurse') && params.get('list') === 'saved' ? 'saved' : 'all',
     });
+  }
+  if (page === 'swipe') {
+    if (!allowed('nurse')) return accountGate('Swipe Jobs', 'nurse');
+    const [jobs, saved] = await Promise.all([jobsQuery(), savedQuery()]);
+    return swipePage(jobs, saved.map(({job_id}) => job_id), state.swipeReviewed);
   }
   if (page === 'job') {
     const id = params.get('id');
@@ -252,7 +281,7 @@ async function getPage(page, params, renderId) {
     const fallback = cvFromProfile(profile, profile?.data.contact_email || state.session?.user.email);
     const display = state.draft?.document || (cv?.data.name ? cv : fallback);
     if (escapePage(page, renderId)) Object.assign(state, {cv, profile});
-    return cvPage(display, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision);
+    return cvPage({...display, photo: profile?.photo}, allowed('nurse'), cloudReady, state.draft?.revision ?? cv?.revision);
   }
   if (page === 'nfc') {
     if (!allowed('nurse')) return accountGate('My NFC Card', 'nurse');
@@ -452,6 +481,7 @@ async function updateAuth(action, form, data) {
 }
 
 function clearAccount() {
+  state.swipeReviewed.clear();
   Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
 }
 
@@ -606,7 +636,7 @@ function handleInput(event) {
     const document = readCV(form);
     const revision = form.dataset.revision === '' ? null : Number(form.dataset.revision);
     state.draft = {document, revision};
-    root.querySelector('#cv-preview').innerHTML = cvDocument(document);
+    root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: state.profile?.photo});
   }
   if (form.dataset.form === 'application-status' && input.name === 'next_status') {
     updateInterview(form);
@@ -680,7 +710,9 @@ async function operateCard(writing) {
 }
 
 async function clickAction(target, id) {
-  if (target === 'download-cv') return downloadCV(readCV(root.querySelector('form[data-form="cv"]')));
+  if (target === 'download-cv') {
+    return downloadCV({...readCV(root.querySelector('form[data-form="cv"]')), photo: state.profile?.photo});
+  }
   if (target === 'copy') return copyField(id);
   if (target === 'write-card' || target === 'verify-card') return operateCard(target === 'write-card');
   if (target === 'cancel-card-operation') return state.cardOperation?.abort();
@@ -711,6 +743,20 @@ async function clickAction(target, id) {
     const saved = state.saved.includes(id);
     await result(saved ? table('saved_jobs').delete().eq('job_id', id) : table('saved_jobs').insert({job_id: id}));
     notify(saved ? 'Job removed from saved jobs.' : 'Job saved.');
+  }
+  if (target.startsWith('swipe-')) {
+    const member = state.member;
+    if (member?.role !== 'nurse' || member.suspended || route()[0] !== 'swipe') return;
+    if (target === 'swipe-reset') state.swipeReviewed.clear();
+    else {
+      if (id !== root.querySelector('[data-swipe-id]')?.dataset.swipeId) return;
+      if (target === 'swipe-save' && isToken(id)) {
+        const {error} = await table('saved_jobs').insert({job_id: id});
+        if (error && error.code !== '23505') throw new Error(error.message);
+        notify('Job saved.');
+      } else if (target === 'swipe-save') notify('Sample job reviewed.');
+      if (state.session?.user.id === member.id && route()[0] === 'swipe') state.swipeReviewed.add(id);
+    }
   }
   if (target === 'withdraw') {
     if (!window.confirm('Withdraw this application?')) return;
@@ -748,6 +794,42 @@ function setMobileMenu(open, restoreFocus = false) {
   if (restoreFocus) toggle.focus({preventScroll: true});
 }
 
+function bindJobSwipe(container) {
+  let drag;
+  container.addEventListener('pointerdown', (event) => {
+    const card = event.target.closest('[data-swipe-id]');
+    if (!card || state.pending || !event.isPrimary || event.button !== 0 || event.target.closest('a, button')) return;
+    drag = {card, pointer: event.pointerId, x: event.clientX, y: event.clientY, horizontal: false};
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    const x = event.clientX - drag.x;
+    const y = event.clientY - drag.y;
+    if (!drag.horizontal) {
+      if (Math.abs(y) > 10 && Math.abs(y) >= Math.abs(x)) { drag = null; return; }
+      if (Math.abs(x) < 10) return;
+      drag.horizontal = true;
+      if (drag.card.isConnected) drag.card.setPointerCapture(event.pointerId);
+    }
+    drag.card.style.setProperty('--swipe-x', `${x}px`);
+    drag.card.style.setProperty('--swipe-tilt', `${Math.max(-12, Math.min(12, x / 22))}deg`);
+    drag.card.dataset.swipeDirection = x > 0 ? 'right' : 'left';
+  });
+  function finish(event) {
+    if (drag?.pointer !== event.pointerId) return;
+    const {card, horizontal, x} = drag;
+    drag = null;
+    const distance = event.clientX - x;
+    card.style.removeProperty('--swipe-x');
+    card.style.removeProperty('--swipe-tilt');
+    delete card.dataset.swipeDirection;
+    if (event.type !== 'pointerup' || !horizontal || !card.isConnected || Math.abs(distance) < 64) return;
+    container.querySelector(`[data-action="swipe-${distance > 0 ? 'save' : 'skip'}"]`)?.click();
+  }
+  window.addEventListener('pointerup', finish);
+  window.addEventListener('pointercancel', finish);
+}
+
 async function handleClick(event) {
   const mobileLink = event.target.closest('#mobile-menu a');
   if (mobileLink) {
@@ -757,6 +839,8 @@ async function handleClick(event) {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const target = button.dataset.action;
+  const swipe = target.startsWith('swipe-');
+  if (swipe && state.pending) return;
   if (target === 'menu') {
     setMobileMenu(button.getAttribute('aria-expanded') === 'false');
     return;
@@ -765,6 +849,7 @@ async function handleClick(event) {
   state.pending += 1;
   try {
     await clickAction(target, button.dataset.id);
+    if (swipe) root.querySelector(`[data-action="${target}"], [data-action="swipe-reset"]`)?.focus({preventScroll: true});
   } catch (error) {
     notify(error.message, true);
   } finally {
@@ -776,6 +861,8 @@ async function handleClick(event) {
 
 async function initialize() {
   if (hasShare) return initializeShared();
+  playIntro();
+  bindJobSwipe(root);
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleInput);

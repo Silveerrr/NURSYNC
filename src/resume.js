@@ -7,12 +7,18 @@ export function readCV(form) {
   return {data, template: fields.get('template')};
 }
 
-export function cvDocument({data, template}) {
+function profilePhoto(photo) {
+  return typeof photo === 'string' && photo.length <= 240000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) ? photo : null;
+}
+
+export function cvDocument({data, template, photo}) {
+  const image = profilePhoto(photo);
   const contacts = [data.location, data.email, data.phone].filter(Boolean).map(html).join(' · ');
   const sections = cvFields.filter(({name, section}) => section && data[name])
     .map(({name, label}) => `<section><h3>${label}</h3><p>${html(data[name])}</p></section>`).join('');
   return `<article class="resume resume-${Object.hasOwn(templates, template) ? template : 'clinical'}">
-    <div class="resume-heading"><h2>${html(data.name || 'Your name')}</h2>
+    <div class="resume-heading">${image ? `<img class="resume-photo" src="${image}" alt="Profile photo">` : ''}
+      <h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p class="resume-headline">${html(data.headline)}</p>` : ''}
       ${contacts ? `<p class="resume-contact">${contacts}</p>` : ''}</div>
     <div class="resume-sections">${sections}</div>
@@ -83,7 +89,8 @@ export async function renderQR(url, container) {
     <a class="button outline" download="nursync-cv-qr.png" href="${imageUrl}">Download QR code</a>`;
 }
 
-export function pdfDefinition({data, template}) {
+export function pdfDefinition({data, template, photo}) {
+  const image = profilePhoto(photo);
   const classic = template === 'classic';
   const modern = template === 'modern';
   const accent = classic ? '#273449' : modern ? '#294B80' : '#075B55';
@@ -104,6 +111,7 @@ export function pdfDefinition({data, template}) {
     },
     content: [{
       stack: [
+        ...(image ? [{image, fit: [76, 76], margin: [0, 0, 0, 10]}] : []),
         {text: data.name, style: 'name', headlineLevel: 1},
         ...(data.headline ? [{text: data.headline, style: 'headline'}] : []),
         ...(contact ? [{text: contact, margin: [0, 5, 0, 0]}] : []),

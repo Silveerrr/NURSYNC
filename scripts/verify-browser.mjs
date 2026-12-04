@@ -25,6 +25,8 @@ const authSession = {access_token: 'eyJhbGciOiJub25lIn0.' + payload + '.test', e
 const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null, visible: false, share_contacts: false};
 const days = new Date().toISOString().slice(0, 10);
 const alerts = [];
+const saved = [];
+const photo = 'data:image/jpeg;base64,' + (await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url))).toString('base64');
 let catalogPublished = true;
 
 Object.assign(process.env, {
@@ -109,7 +111,7 @@ try {
     } else if (path === '/rest/v1/members') {
       data = [{id, role: 'nurse', notify_applications: true}];
     } else if (path === '/rest/v1/profiles') {
-      data = [{id, name: 'Ada Cruz, RN', data: {skills: 'BLS, Triage', years: 3}}];
+      data = [{id, name: 'Ada Cruz, RN', photo, data: {skills: 'BLS, Triage', years: 3}}];
     } else if (path === '/rest/v1/cvs') {
       if (request.method() === 'PATCH') {
         Object.assign(cv, body);
@@ -132,7 +134,10 @@ try {
     } else if (path === '/rest/v1/jobs') {
       data = catalogPublished ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
         market: 'Philippines', skills: ['BLS'], min_years: 2}] : [];
-    } else if (path === '/rest/v1/saved_jobs' || path === '/rest/v1/tickets') {
+    } else if (path === '/rest/v1/saved_jobs') {
+      if (request.method() === 'POST') saved.push(body);
+      data = saved;
+    } else if (path === '/rest/v1/tickets') {
       data = [];
     } else if (path === '/rest/v1/notifications') {
       data = alerts;
@@ -156,7 +161,9 @@ try {
   const gone = (locator) => locator.waitFor({state: 'hidden', timeout: 12000});
 
   await page.goto(base);
+  await page.waitForFunction(() => document.querySelector('.brand-intro .brand-mark')?.naturalWidth > 0);
   await shown(page.getByRole('heading', {name: /Sync your skills/}));
+  await gone(page.locator('.brand-intro'));
   await page.waitForFunction(() => document.querySelector('.landing-photo')?.naturalWidth > 0);
   assert.match(await page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage), /nursing-team/);
   await shown(page.locator('.public-nav').getByRole('link', {name: 'Find Jobs'}));
@@ -183,6 +190,10 @@ try {
   await page.getByLabel('Email address').fill(users.email);
   await page.getByLabel('Password').fill('fake-password-for-test');
   await page.getByRole('button', {name: 'Log in'}).click();
+  await page.waitForFunction(() => document.querySelector('#cv-preview .resume-photo')?.naturalWidth > 0);
+  const photoPdfPending = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Download PDF'}).click();
+  assert.match((await readFile(await (await photoPdfPending).path())).toString('latin1'), /\/Subtype \/Image/);
   await page.getByRole('button', {name: 'Save CV', exact: true}).click();
   await shown(page.getByText('CV saved.', {exact: true}));
   await page.getByRole('link', {name: 'Share your CV'}).click();
@@ -216,6 +227,7 @@ try {
   await visitor.goto(base + '?cv=' + shareId);
   await shown(visitor.getByRole('heading', {name: 'Ada Cruz, RN'}));
   await gone(visitor.getByText('private@example.test'));
+  await gone(visitor.locator('.resume-photo'));
   await page.getByRole('link', {name: 'Edit CV', exact: true}).click();
   await page.getByLabel('Professional summary').fill('Updated CV for cross-device sharing.');
   await change('cvs', 'UPDATE', 'id=eq.' + id);
@@ -237,6 +249,33 @@ try {
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
   await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
   assert.equal(await page.getByRole('link', {name: 'View on Jooble'}).getAttribute('href'), 'https://ph.jooble.org/jdp/123');
+  await page.goto(base + '#swipe');
+  const swipeCard = page.locator('[data-swipe-id]');
+  await shown(swipeCard.getByRole('heading', {name: 'Staff nurse'}));
+  const swipe = async (distance) => {
+    await swipeCard.scrollIntoViewIfNeeded();
+    const position = await swipeCard.boundingBox();
+    const x = position.x + position.width / 2;
+    const y = position.y + Math.min(120, position.height / 2);
+    assert.equal(await page.evaluate(({x, y}) => Boolean(document.elementFromPoint(x, y)?.closest('[data-swipe-id]')), {x, y}), true);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + distance, y, {steps: 6});
+    assert.equal(await swipeCard.getAttribute('data-swipe-direction'), distance > 0 ? 'right' : 'left');
+    await page.mouse.up();
+  };
+  await swipe(-90);
+  await shown(page.getByText('You’re caught up on new vacancies.'));
+  assert.equal(saved.length, 0);
+  await page.getByRole('button', {name: 'Review skipped jobs'}).click();
+  await shown(swipeCard);
+  await swipe(90);
+  await shown(page.getByText('You’re caught up on new vacancies.'));
+  assert.deepEqual(saved, [{job_id: shareId}]);
+  await page.getByRole('link', {name: 'View saved jobs'}).click();
+  await shown(page.getByRole('heading', {name: 'Staff nurse'}));
+  assert.equal(await page.getByLabel('Show').inputValue(), 'saved');
+  await page.getByLabel('Show').selectOption('all');
   await page.getByLabel('Location filter').selectOption('International');
   await shown(page.getByText('No jobs match your search.'));
   await gone(page.getByRole('heading', {name: 'Nursing jobs from Jooble'}));
@@ -353,7 +392,7 @@ try {
   await shown(visitor.getByText('Password updated.'));
   assert.ok(authEvents.some((event) => event.path === '/auth/v1/user' && event.body.password === 'reset-password-for-test'));
   assert.deepEqual(errors, []);
-  console.log('Edge passed live notifications, CV draft protection, anonymous CV refresh, PDF and QR export, simulated NFC writing, and phone navigation with local fixtures.');
+  console.log('Edge passed the logo intro, job swipes, profile photos in PDFs, live notifications, CV sharing, QR export, simulated NFC writing, and phone navigation with local fixtures.');
 } finally {
   await browser?.close();
   await server.close();

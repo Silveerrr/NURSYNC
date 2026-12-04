@@ -51,20 +51,20 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
         : empty('No Jooble jobs match your search.')}</section>`;
 }
 
-export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'} = {}) {
+export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all'} = {}) {
   return `<div class="catalog-banner jobs-banner">${heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
-    nurse ? nav('matching', 'Job recommendations', 'secondary') : '')}</div>`
+    nurse ? nav('swipe', 'Swipe jobs') + nav('matching', 'Job recommendations', 'secondary') : '')}</div>`
     + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
     + `<form class="job-board ${nurse ? 'nurse-board' : ''}" data-filter="jobs">
       <div class="job-board-search">${field('search', 'Search role, employer, skill, or location', '', {type: 'search', placeholder: 'Search nursing jobs'})}</div>
       <section class="card job-board-filters" aria-labelledby="job-filters-title">
         <div class="job-filter-heading"><h2 id="job-filters-title">Filters</h2><button class="button outline" type="reset">Reset</button></div>
         ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
-        ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], 'all') : ''}
+        ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], list) : ''}
       </section>
       <div class="job-board-results" aria-label="Job results">
-        <div id="job-results">${jobCards(jobs, saved, jooble)}</div>
-        <div id="jooble-results">${joobleCards(jooble)}</div>
+        <div id="job-results">${jobCards(jobs, saved, jooble, {list})}</div>
+        <div id="jooble-results">${joobleCards(jooble, {list})}</div>
       </div>
     </form>`;
 }
@@ -90,6 +90,28 @@ export function jobPage(job, member, application, cv, saved) {
         </form>` : member ? empty('Applications are available to active nurse accounts.') : nav('login?next=' + encodeURIComponent(vacancyLink(job.id)), 'Log in to apply')}
       ${nurse && published ? `<div class="spaced">${action('save-job', saved ? 'Remove saved job' : 'Save job', job.id)}</div>` : ''}
     </section></div>`;
+}
+
+export function swipePage(jobs, saved, reviewed) {
+  const sample = jobs.length === 0;
+  const queue = sample ? sampleJobs.map((job, index) => ({...job, id: 'sample-' + index})) : jobs;
+  const remaining = queue.filter((job) => !reviewed.has(job.id) && !saved.includes(job.id));
+  const job = remaining[0];
+  return heading('Swipe Jobs', 'Swipe left to skip or right to save a vacancy.', nav('jobs', 'Browse all jobs', 'secondary'))
+    + (sample ? '<p class="notice">Practice with sample jobs until employers publish vacancies.</p>' : '')
+    + `<section class="swipe-deck" aria-label="Vacancy cards">
+      ${job ? `<p class="muted swipe-count">${remaining.length} ${remaining.length === 1 ? 'job' : 'jobs'} to review</p>
+        <div class="swipe-card" data-swipe-id="${html(job.id)}">${vacancyCard(job, false, null, sample)}
+          <span class="swipe-feedback swipe-feedback-left" aria-hidden="true">Skip</span>
+          <span class="swipe-feedback swipe-feedback-right" aria-hidden="true">Save</span>
+        </div>
+        <div class="swipe-actions">
+          ${action('swipe-skip', '← Skip', job.id, 'outline')}
+          ${action('swipe-save', 'Save →', job.id)}
+        </div>` : `<section class="card">${empty(sample ? 'You’ve reviewed the sample jobs.' : 'You’re caught up on new vacancies.')}
+          <div class="actions">${reviewed.size ? action('swipe-reset', 'Review skipped jobs', '', 'outline') : ''}
+          ${nav('jobs?list=saved', 'View saved jobs', 'secondary')}</div></section>`}
+    </section>`;
 }
 
 export function matchesPage(matches) {
@@ -139,7 +161,7 @@ export function profilePage(profile, member, email) {
     + `<div class="work-grid"><section class="card"><form data-form="profile">
       ${field('name', employer ? 'Contact person' : 'Full name', profile.name, {required: true, max: 150, autocomplete: 'name'})}
       ${employer || member.role === 'admin' ? '' : `<label class="field"><span>Profile picture</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
-      <p class="muted">Upload a JPEG, PNG, or WebP photo up to 10 MB. It appears on your private profile.</p>
+      <p class="muted">Upload a JPEG, PNG, or WebP photo up to 10 MB. Your CV Creator preview and downloaded PDF use your saved profile photo.</p>
       ${profile.photo ? checkbox('remove_photo', 'Remove profile picture', false) : ''}`}
       ${fields.map(([name, label, options]) => field(name, label, profile.data[name], options)).join('')}
       ${submit('Save profile')}

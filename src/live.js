@@ -1,6 +1,7 @@
 const pageTables = {
   home: [],
   jobs: ['jobs', 'saved_jobs'],
+  swipe: ['jobs', 'saved_jobs'],
   job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
   matching: ['jobs', 'profiles'],
   cpd: ['cpd_listings'],
