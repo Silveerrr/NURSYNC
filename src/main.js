@@ -926,6 +926,10 @@ async function mutate(form, data) {
     await rpc('manage_member', {member: id, approval: data.approval || null, suspend: !!data.suspend});
     return 'Account updated.';
   }
+  if (target === 'cancel-plus') {
+    await rpc('cancel_plus_subscription', {member_id: id, expected_until: data.expected_until});
+    return 'NURSYNC Plus subscription cancelled.';
+  }
   if (target === 'review-job') {
     await rpc('review_job', {job: id, decision: data.decision, note: data.note});
     return 'Vacancy decision saved.';
@@ -975,6 +979,7 @@ async function handleSubmit(event) {
   const auth = authPages.has(target) || ['password', 'delete-account'].includes(target);
   const controls = [...form.querySelectorAll('button[type="submit"]')];
   const data = values(form);
+  if (target === 'cancel-plus' && !window.confirm('Cancel this member’s NURSYNC Plus subscription now? Premium access and the NFC card link will stop working immediately.')) return;
   if (target === 'purchase-card') {
     try { if (!await reviewCardOrder(form, data) || !form.isConnected) return; }
     catch (error) { return notify(error.message, true); }

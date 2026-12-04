@@ -47,7 +47,9 @@ const jobApplications = [];
 const adminAccounts = Array.from({length: 12}, (_, index) => ({
   id: '40000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
   role: 'nurse', created_at: days, nurseName: 'Test Nurse ' + (index + 1),
+  plus_until: index === 0 ? '2099-01-01T00:00:00Z' : null,
 }));
+const cancellations = [];
 
 Object.assign(process.env, {
   VITE_SUPABASE_URL: projectUrl,
@@ -150,6 +152,10 @@ try {
           ...(employerMode ? {employer_status: 'verified', verified_organization: 'Teaching Clinic'} : {})}];
     } else if (path === '/rest/v1/rpc/admin_nurse_names') {
       data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
+    } else if (path === '/rest/v1/rpc/cancel_plus_subscription') {
+      cancellations.push(body);
+      adminAccounts.find((account) => account.id === body.member_id).plus_until = null;
+      data = null;
     } else if (path === '/rest/v1/purchase_requests') {
       data = purchaseRequests;
     } else if (path === '/rest/v1/rpc/request_nfc_card') {
@@ -1030,6 +1036,20 @@ try {
   assert.ok((await accountRows.nth(1).boundingBox()).x > (await accountRows.nth(0).boundingBox()).x);
   assert.ok((await inquiries.boundingBox()).y < (await accountRows.last().boundingBox()).y);
   assert.ok((await cpdAdmin.boundingBox()).width > 1400);
+  const firstAccount = accounts.locator('details').first();
+  await firstAccount.locator('summary').click();
+  const cancelPlus = firstAccount.getByRole('button', {name: 'Cancel subscription'});
+  await shown(cancelPlus);
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await cancelPlus.click();
+  assert.deepEqual(cancellations, []);
+  page.once('dialog', (dialog) => dialog.accept());
+  await cancelPlus.click();
+  await shown(page.getByText('NURSYNC Plus subscription cancelled.', {exact: true}));
+  assert.deepEqual(cancellations, [{member_id: adminAccounts[0].id, expected_until: '2099-01-01T00:00:00Z'}]);
+  await firstAccount.locator('summary').click();
+  await shown(firstAccount.getByText('Free', {exact: true}));
+  await gone(cancelPlus);
   await cpdAdmin.getByText('Add a CPD listing', {exact: true}).click();
   const cpdForm = cpdAdmin.locator('details[open] form');
   const cpdTitle = cpdForm.getByLabel('Program title');

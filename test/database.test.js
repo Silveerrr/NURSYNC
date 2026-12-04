@@ -36,6 +36,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612050001_membership_and_cv_photo.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612050002_nfc_card_designs_and_pins.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612050003_nfc_cardholder_name.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612050004_cancel_plus_subscription.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -75,13 +76,25 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await query("update public.cvs set template='executive', data='{\"name\":\"Example Nurse\"}'::jsonb, photo_override='data:image/jpeg;base64,/9j/2Q=='");
     await query('select public.set_cv_sharing(true,false,true)');
     const {card} = await one("select public.set_nfc_card('activate') as card");
+    const {share_id: direct} = await one('select share_id from public.cvs where id=$1',ids.stranger);
+    const {plus_until: expiry} = await one('select plus_until::text from public.members where id=$1',ids.stranger);
+    const cancel = (until = expiry) => query('select public.cancel_plus_subscription($1,$2)',ids.stranger,until);
+    await assert.rejects(cancel(),/Administrator/);
     await who();
     assert.equal((await share(card,true)).photo,'data:image/jpeg;base64,/9j/2Q==');
-    await query('reset role');
-    await query("update public.members set plus_until=now()-interval '1 second' where id=$1",ids.stranger);
+    await assert.rejects(cancel(),/permission denied/);
+    await who('admin');
+    await assert.rejects(cancel('2099-01-01T00:00:00Z'),/changed or ended/);
+    await cancel();
+    await assert.rejects(cancel(),/changed or ended/);
+    assert.equal((await one('select status from public.purchase_requests where id=$1',id)).status,'confirmed');
     await who();
     assert.equal(await share(card,true),null);
+    assert.equal((await share(direct)).data.name,'Example Nurse');
     await who('stranger');
+    assert.deepEqual(await one('select plus_until,suspended from public.members where id=$1',ids.stranger),{plus_until:null,suspended:false});
+    await assert.rejects(query("update public.cvs set template='executive', data='{}'::jsonb"),/NURSYNC Plus/);
+    await assert.rejects(query("select public.set_nfc_card('activate')"),/NURSYNC Plus/);
     await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',null,null)"), /valid pin/);
     await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','invalid',14.33,120.95)"), /card design/);
     await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',14.33,120.95,repeat('x',41))"),/40 characters/);

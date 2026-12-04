@@ -2,11 +2,13 @@ import {dateLabel, safeUrl} from './model.js';
 import {uploadedJobPhoto} from './listing-photos.js';
 import {recruitmentContact} from './recruitment.js';
 import {extendedJobDetails, jobDescription} from './job-listing.js';
+import {hasPlus} from './membership.js';
 import {action, badge, checkbox, empty, external, field, heading, html, select, stateLabel, submit} from './ui.js';
 
 function memberCard(member) {
   const profile = member.profiles ?? {};
   const employer = member.role === 'employer';
+  const activePlus = hasPlus(member);
   const website = safeUrl(profile.data?.website);
   const displayName = employer ? (profile.data?.organization || profile.name || member.id)
     : (member.nurseName || profile.name || 'Unnamed nurse');
@@ -25,6 +27,14 @@ function memberCard(member) {
       ]) : ''}
       ${checkbox('suspend', 'Suspend account', member.suspended)}${submit('Update account')}
     </form>
+    ${member.role === 'nurse' ? `<div class="spaced">
+      <p>Subscription ${badge(activePlus ? 'NURSYNC Plus' : 'Free')}
+        ${activePlus ? `· Active through ${dateLabel(member.plus_until, true)} Philippine time` : ''}</p>
+      ${activePlus ? `<form data-form="cancel-plus" data-id="${html(member.id)}">
+        <input type="hidden" name="expected_until" value="${html(member.plus_until)}">
+        <button type="submit" class="button danger">Cancel subscription</button>
+      </form>` : ''}
+    </div>` : ''}
   </details>`;
 }
 
