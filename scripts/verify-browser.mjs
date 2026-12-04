@@ -154,7 +154,7 @@ try {
       data = purchaseRequests;
     } else if (path === '/rest/v1/rpc/request_nfc_card') {
       purchaseRequests.push({id:cardId,item:'card',fulfillment:body.method,price_pesos:149,status:'pending',created_at:days,
-        card_design:body.selected_design,delivery_lat:body.pin_lat,delivery_lng:body.pin_lng});
+        card_design:body.selected_design,delivery_lat:body.pin_lat,delivery_lng:body.pin_lng,cardholder_name:body.printed_name});
       assert.equal(body.delivery_address,'Sample delivery address');
       assert.deepEqual([body.selected_design,body.pin_lat,body.pin_lng],['pearl',14.33,120.95]);
       data = cardId;
@@ -954,6 +954,8 @@ try {
   await page.getByLabel('Contact phone',{exact:true}).fill('09123456789');
   await page.getByLabel('Delivery address').fill('Sample delivery address');
   assert.equal(await page.getByRole('radio').count(),3);
+  await page.getByLabel('Name on card (optional)').fill('Ada Cruz, RN');
+  assert.deepEqual(await page.locator('[data-cardholder-preview]').allTextContents(),Array(3).fill('Ada Cruz, RN'));
   await page.getByRole('radio',{name:'Pearl',exact:true}).check();
   await shown(page.getByText('Zoom in and tap the delivery point, or enter its coordinates below.'));
   await page.locator('[data-delivery-map]').click();
@@ -961,6 +963,7 @@ try {
   const review = page.getByRole('dialog',{name:'Confirm NFC card order'});
   await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
   await shown(review.getByText('Sample delivery address',{exact:true}));
+  await shown(review.getByText('Ada Cruz, RN',{exact:true}));
   await review.getByRole('button',{name:'Edit details'}).click();
   assert.equal(purchaseRequests.length,0);
   await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
@@ -968,6 +971,7 @@ try {
   await shown(page.locator('.nfc-order-receipt').getByRole('heading',{name:'Order received'}));
   await gone(page.locator('.nfc-order-receipt'));
   await shown(page.getByRole('link',{name:'Open delivery pin in Google Maps',exact:true}));
+  await shown(page.getByText('Name on card: Ada Cruz, RN',{exact:true}));
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');

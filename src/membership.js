@@ -34,6 +34,7 @@ export function purchaseHistory(requests) {
     <p><strong>${item.item === 'plus' ? 'NURSYNC Plus' : 'NFC card'}</strong> · ₱${item.price_pesos} · ${badge(item.status)}</p>
     <p>${dateLabel(item.created_at)}${item.fulfillment === 'pickup' ? ' · DLSHSI pickup' : item.fulfillment === 'delivery' ? ' · Delivery' : ''}</p>
     ${item.card_design ? `<p>Card design: ${html(cardDesigns[item.card_design])}</p>` : ''}
+    ${item.cardholder_name ? `<p>Name on card: ${html(item.cardholder_name)}</p>` : ''}
     ${orderPinLink(item)}
     ${item.note ? `<p class="prose">${html(item.note)}</p>` : ''}</div>`).join('') : empty('No purchase requests yet.')}</section>`;
 }
@@ -42,11 +43,13 @@ export function cardOrder() {
   return `<section class="card"><h2>Get an NFC card</h2>
     <p>₱149 per card. Request delivery or purchase and pick up at DLSHSI. The team will confirm availability, payment details, and any delivery fee.</p>
     <form data-form="purchase-card">
+      ${field('printed_name','Name on card (optional)','',{max:40,autocomplete:'name',placeholder:'Name to print on your card'})}
       <fieldset class="nfc-design-field"><legend>Choose your card design</legend>
         <div class="nfc-design-grid">${Object.entries(cardDesigns).map(([value, label], index) => `<label class="nfc-design-choice">
           <input type="radio" name="design" value="${value}" ${index === 0 ? 'checked' : ''} required>
           <span class="nfc-design-art nfc-art-${value}" aria-hidden="true">
-            <strong>NurSync</strong><span class="nfc-art-tap">)))</span><small>Digital Nursing CV</small>
+            <strong>NurSync</strong><span class="nfc-art-tap">)))</span>
+            <span class="nfc-art-caption"><span data-cardholder-preview>Your name</span><small>Digital Nursing CV</small></span>
           </span><span>${label}</span>
         </label>`).join('')}</div>
       </fieldset>
@@ -78,6 +81,7 @@ export async function reviewCardOrder(form, data) {
   if (delivery && !pin) throw new Error('Place a delivery pin or enter valid latitude and longitude coordinates.');
   dialog.querySelector('[data-order-summary]').innerHTML = `<p>Check that your order details are correct.</p>
     <dl class="nfc-order-summary"><dt>Card design</dt><dd>${html(cardDesigns[data.design])}</dd>
+      <dt>Name on card</dt><dd>${html(data.printed_name || 'Leave blank')}</dd>
       <dt>Card price</dt><dd>₱149</dd><dt>Contact phone</dt><dd>${html(data.phone)}</dd>
       <dt>Fulfillment</dt><dd>${delivery ? 'Delivery' : 'DLSHSI pickup'}</dd>
       ${delivery ? `<dt>Address</dt><dd class="prose">${html(data.address)}</dd>
@@ -120,6 +124,7 @@ export function purchaseAdmin(requests) {
         <p>${badge(item.status)} · ${html(item.fulfillment)} · ${dateLabel(item.created_at,true)}</p>
         <p>Account ID ${html(item.nurse_id)}${item.phone ? ' · ' + html(item.phone) : ''}</p>
         ${item.card_design ? `<p>Card design: ${html(cardDesigns[item.card_design])}</p>` : ''}
+        ${item.cardholder_name ? `<p>Name on card: ${html(item.cardholder_name)}</p>` : ''}
         ${item.address ? `<p class="prose">${html(item.address)}</p>` : ''}
         ${orderPinLink(item)}
         ${options.length ? `<form data-form="resolve-purchase" data-id="${html(item.id)}">

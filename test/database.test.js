@@ -35,6 +35,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040012_employer_listing_workspace.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612050001_membership_and_cv_photo.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612050002_nfc_card_designs_and_pins.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612050003_nfc_cardholder_name.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -83,9 +84,11 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await who('stranger');
     await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',null,null)"), /valid pin/);
     await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','invalid',14.33,120.95)"), /card design/);
-    const order = await one("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',14.33,120.95) as id");
-    const savedOrder = await one('select price_pesos,card_design,delivery_lat,delivery_lng from public.purchase_requests where id=$1',order.id);
-    assert.deepEqual([savedOrder.price_pesos,savedOrder.card_design,Number(savedOrder.delivery_lat),Number(savedOrder.delivery_lng)], [149,'pearl',14.33,120.95]);
+    await assert.rejects(query("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',14.33,120.95,repeat('x',41))"),/40 characters/);
+    const order = await one("select public.request_nfc_card('delivery','09123456789','Sample delivery address','pearl',14.33,120.95,' Ada Cruz, RN ') as id");
+    const savedOrder = await one('select price_pesos,card_design,delivery_lat,delivery_lng,cardholder_name from public.purchase_requests where id=$1',order.id);
+    assert.deepEqual([savedOrder.price_pesos,savedOrder.card_design,Number(savedOrder.delivery_lat),Number(savedOrder.delivery_lng),savedOrder.cardholder_name],
+      [149,'pearl',14.33,120.95,'Ada Cruz, RN']);
     await who('nurse');
     assert.deepEqual(await rows('select address from public.purchase_requests where id=$1',order.id),[]);
   });

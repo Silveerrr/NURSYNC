@@ -839,7 +839,7 @@ async function mutate(form, data) {
   if (target === 'purchase-card') {
     const pin = data.method === 'delivery' ? deliveryPin(data.pin) : null;
     await rpc('request_nfc_card',{method:data.method, contact_phone:data.phone, delivery_address:pin ? data.address : '',
-      selected_design:data.design, pin_lat:pin?.lat ?? null, pin_lng:pin?.lng ?? null});
+      selected_design:data.design, pin_lat:pin?.lat ?? null, pin_lng:pin?.lng ?? null, printed_name:data.printed_name || ''});
     return 'Order received. Check Subscription for updates.';
   }
   if (target === 'purchase-plus') {
@@ -1040,6 +1040,10 @@ function handleInput(event) {
     form.elements.address.required = delivery;
     form.elements.pin.required = delivery;
     if (delivery) void mountDeliveryMap(form);
+  }
+  if (form.dataset.form === 'purchase-card' && input.name === 'printed_name') {
+    const name = input.value.trim() || 'Your name';
+    form.querySelectorAll('[data-cardholder-preview]').forEach((preview) => { preview.textContent = name; });
   }
   if (form.dataset.form === 'sharing' && input.name === 'card_photo' && event.type === 'change') {
     root.querySelector('#nfc-cv-preview').innerHTML = nfcPreview(state.cv, input.checked);
