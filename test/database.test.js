@@ -25,6 +25,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040002_executive_cv.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040003_cv_form_sections.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040004_nursing_cv_nfc_photo.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040005_cv_colors.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -83,13 +84,18 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.deepEqual(await share(card_id, true), visible);
     assert.equal(await share(card_id), null);
     await who('nurse');
-    await query("update public.cvs set template='nursing', data = jsonb_set(data, '{experience}', to_jsonb('Ward and community nursing'::text)) where revision=1");
+    await assert.rejects(query("update public.cvs set data = data || '{\"colors\":{\"nursing\":{\"header\":\"red\"}}}'::jsonb"), /cv_document_fields/);
+    await assert.rejects(query("update public.cvs set data = data || '{\"colors\":{\"classic\":{\"sidebar\":\"#ffffff\"}}}'::jsonb"), /cv_document_fields/);
+    const colors = {nursing: {header: '#5e354b', 'photo-border': '#f4b860'}, modern: {name: '#400030'}};
+    await query("update public.cvs set template='nursing', data = data || $1::jsonb where revision=1",
+      JSON.stringify({experience: 'Ward and community nursing', colors}));
     assert.deepEqual(await rows("update public.cvs set template='classic' where revision=1 returning revision"), []);
     await query('select public.set_cv_sharing(true, true, true)');
     await who();
     assert.equal((await share(share_id)).data.experience, 'Ward and community nursing');
     assert.equal((await share(share_id)).template, 'nursing');
     assert.equal((await share(share_id)).photo, undefined);
+    assert.deepEqual((await share(share_id)).data.colors, colors);
     assert.equal((await share(card_id, true)).data.email, 'personal@example.test');
     assert.equal((await share(card_id, true)).template, 'nursing');
     assert.equal((await share(card_id, true)).photo, photo);

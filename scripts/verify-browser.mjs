@@ -359,6 +359,18 @@ try {
   await gone(visitor.locator('.resume-photo'));
   await page.getByRole('link', {name: 'Edit CV', exact: true}).click();
   await page.getByLabel('Template').selectOption('nursing');
+  await page.getByText('Template colors', {exact: true}).click();
+  const setCvColor = async (label, value) => page.getByLabel(label, {exact: true}).filter({visible: true}).fill(value);
+  await setCvColor('Header background', '#5e354b');
+  await setCvColor('Photo border', '#f4b860');
+  await setCvColor('Sidebar background', '#faecf3');
+  assert.equal(await page.locator('#cv-preview .executive-name').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(94, 53, 75)');
+  await page.getByLabel('Template').selectOption('modern');
+  await setCvColor('Name', '#400030');
+  await page.getByRole('button', {name: 'Reset template colors'}).click();
+  assert.equal(await page.getByLabel('Name', {exact: true}).filter({visible: true}).inputValue(), '#294b80');
+  await page.getByLabel('Template').selectOption('nursing');
+  assert.equal(await page.getByLabel('Header background', {exact: true}).filter({visible: true}).inputValue(), '#5e354b');
   await page.getByLabel('Professional summary').fill('Updated CV for cross-device sharing.');
   await change('cvs', 'UPDATE', 'id=eq.' + id);
   await shown(page.getByRole('button', {name: 'Refresh data'}));
@@ -398,6 +410,7 @@ try {
   await page.setViewportSize({width: 1280, height: 720});
   await visitor.goto(base + '?card=' + cardId);
   await shown(visitor.locator('.resume-nursing .resume-photo'));
+  assert.equal(await visitor.locator('.resume-nursing .executive-name').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(94, 53, 75)');
   await page.getByLabel('Show my profile picture on the NFC CV').uncheck();
   await page.getByRole('button', {name: 'Save visibility'}).click();
   await gone(page.locator('.public-preview .resume-photo'));

@@ -172,6 +172,11 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .cv-fields legend { width: 100%; padding: 0 0 .35rem; margin-bottom: .65rem; border-bottom: 1px solid var(--line); font-weight: 750; }
 .cv-field-grid { display: grid; gap: .65rem .85rem; }
 .cv-field-grid .field { margin: 0; }
+.cv-color-settings { margin-bottom: .95rem; padding: .7rem .85rem; background: var(--pale); border: 1px solid var(--line); border-radius: .65rem; }
+.cv-color-settings summary { cursor: pointer; font-weight: 750; }
+.cv-color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .55rem; margin: .75rem 0; }
+.cv-color-field { display: flex; align-items: center; gap: .5rem; font-size: .86rem; line-height: 1.25; }
+.cv-color-field input[type="color"] { width: 44px; height: 44px; padding: .24rem; flex: 0 0 44px; cursor: pointer; }
 @media (min-width: 901px) {
   .work-grid.cv-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
   .cv-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -185,70 +190,69 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .cv-grid .cv-preview-viewport .resume { max-width: 46rem; }
 }
 .resume {
-  color: #202b2a; background: white; border: 1px solid #d4e5e0; border-radius: .6rem;
+  color: var(--cv-body); background: var(--cv-paper); border: 1px solid #d4e5e0; border-radius: .6rem;
   padding: clamp(1.1rem, 2vw, 2rem); overflow-wrap: anywhere;
 }
-.resume-heading { border-bottom: 2px solid #c2e2d8; padding-bottom: 1rem; margin-bottom: 1rem; }
+.resume-heading { border-bottom: 2px solid var(--cv-divider); padding-bottom: 1rem; margin-bottom: 1rem; }
 .resume-photo { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: .5rem; margin-bottom: .6rem; }
 .resume-classic .resume-photo { margin-inline: auto; }
-.resume h2 { font-size: clamp(1.65rem, 3.1vw, 2.2rem); color: var(--deep); }
-.resume h3 { color: var(--deep); margin-top: 1rem; }
+.resume h2 { font-size: clamp(1.65rem, 3.1vw, 2.2rem); color: var(--cv-name); }
+.resume h3 { color: var(--cv-headings); margin-top: 1rem; }
 .resume p { margin-bottom: .4rem; white-space: pre-wrap; }
-.resume-contact { color: #405b54; }
+.resume-contact { color: var(--cv-contact); }
+.resume-headline, .resume .executive-name p { color: var(--cv-headline); }
 .resume-classic { font-family: Georgia, serif; }
-.resume-classic .resume-heading { text-align: center; border-bottom: 1px solid #273449; }
-.resume-classic :is(h2, h3) { color: #273449; }
-.resume-modern .resume-heading { border-bottom: 0; border-left: 4px solid #294b80; padding: .4rem 0 .4rem 1rem; }
-.resume-modern :is(h2, h3) { color: #294b80; }
+.resume-classic .resume-heading { text-align: center; border-bottom-width: 1px; }
+.resume-modern .resume-heading { border-bottom: 0; border-left: 4px solid var(--cv-divider); padding: .4rem 0 .4rem 1rem; }
 .resume-executive {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr);
   grid-template-areas: "portrait identity" "sidebar sections"; gap: 1.15rem clamp(.75rem, 2vw, 1.5rem);
-  align-items: start; color: #191b20;
-  background: linear-gradient(90deg, #165d62, #064ba1) top / 100% 3.4rem no-repeat, white;
+  align-items: start;
+  background: linear-gradient(90deg, var(--cv-gradient-start), var(--cv-gradient-end)) top / 100% 3.4rem no-repeat, var(--cv-paper);
 }
 .resume-executive .resume-photo {
   grid-area: portrait; width: min(100%, 10.5rem); height: auto; aspect-ratio: 1;
-  border: 4px solid #0078a8; border-radius: 50%; margin: 0;
+  border: 4px solid var(--cv-photo-border); border-radius: 50%; margin: 0;
 }
 .executive-name { grid-area: identity; align-self: end; padding-top: 2.45rem; text-align: center; text-transform: uppercase; }
-.resume-executive h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); letter-spacing: -.025em; color: #111; }
+.resume-executive h2 { font-size: clamp(1.4rem, 3vw, 2.1rem); letter-spacing: -.025em; }
 .executive-name p { font-size: .92rem; font-weight: 750; letter-spacing: .04em; }
 .executive-sidebar { grid-area: sidebar; font-size: .9rem; }
 .executive-sections { grid-area: sections; }
 .resume-executive section + section { margin-top: 1rem; }
 .resume-executive h3 {
-  margin: 0 0 .5rem; padding-bottom: .35rem; border-bottom: 2px solid #191b20;
-  color: #191b20; text-transform: uppercase; letter-spacing: .01em;
+  margin: 0 0 .5rem; padding-bottom: .35rem; border-bottom: 2px solid var(--cv-divider);
+  text-transform: uppercase; letter-spacing: .01em;
 }
 .resume-executive .executive-sidebar h3 { font-size: .85rem; }
 .resume-executive p:last-child { margin-bottom: 0; }
 .resume-nursing {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
   grid-template-areas: "portrait identity" "sidebar sections"; gap: .95rem clamp(.8rem, 2.5vw, 1.6rem);
-  align-items: start; color: #303848;
+  align-items: start;
 }
 .resume-nursing .executive-name {
   grid-area: 1 / 1 / 2 / -1; align-self: stretch; display: flex; flex-direction: column; justify-content: center;
   min-height: clamp(6rem, 15vw, 9rem); padding: .85rem; text-align: right;
-  color: white; background: #303848;
+  background: var(--cv-header);
 }
 .resume-nursing .resume-photo {
   grid-area: portrait; align-self: center; justify-self: center; z-index: 1;
-  width: min(85%, 8rem); height: auto; aspect-ratio: 1; margin: 0; border: 3px solid white; border-radius: 50%;
+  width: min(85%, 8rem); height: auto; aspect-ratio: 1; margin: 0; border: 3px solid var(--cv-photo-border); border-radius: 50%;
 }
 .resume-nursing .resume-photo + .executive-name { padding-inline-start: 34%; }
-.resume-nursing h2 { color: white; font-size: clamp(1.15rem, 2.8vw, 2.1rem); }
+.resume-nursing h2 { font-size: clamp(1.15rem, 2.8vw, 2.1rem); }
 .resume-nursing .executive-name p { font-size: .77rem; }
-.resume-nursing .executive-sidebar { align-self: stretch; padding: .65rem; background: #edf0f3; font-size: .83rem; }
-.resume-nursing .executive-sections { border-inline-start: 1px solid #a5b0be; padding-inline-start: .7rem; }
+.resume-nursing .executive-sidebar { align-self: stretch; padding: .65rem; background: var(--cv-sidebar); font-size: .83rem; }
+.resume-nursing .executive-sections { border-inline-start: 1px solid var(--cv-timeline); padding-inline-start: .7rem; }
 .resume-nursing h3 {
-  position: relative; margin: 0 0 .45rem; padding-bottom: .28rem; border-bottom: 1px solid #303848;
-  color: #303848; text-transform: uppercase; letter-spacing: .04em; font-size: .95rem;
+  position: relative; margin: 0 0 .45rem; padding-bottom: .28rem; border-bottom: 1px solid var(--cv-divider);
+  text-transform: uppercase; letter-spacing: .04em; font-size: .95rem;
 }
 .resume-nursing .executive-sidebar h3 { font-size: .76rem; }
 .resume-nursing .executive-sections h3::before {
   content: ''; position: absolute; inset: .37rem auto auto calc(-.7rem - 4px);
-  width: 7px; height: 7px; border-radius: 50%; background: #303848;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--cv-marker);
 }
 .resume-nursing section + section { margin-top: .85rem; }
 @media (max-width: 440px) {

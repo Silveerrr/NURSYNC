@@ -1,10 +1,20 @@
 import {cvFields, cvGroups, documentForSharing, templates} from './model.js';
 import {action, checkbox, empty, field, heading, html, nav, select, submit} from './ui.js';
+import {colorLabels, cvPalette, templateColors, validColor} from './cv-colors.js';
 
 export function readCV(form) {
   const fields = new FormData(form);
   const data = Object.fromEntries(cvFields.map(({name}) => [name, String(fields.get(name) ?? '').trim()])
     .filter(([, value]) => value));
+  const colors = {};
+  for (const [template, defaults] of Object.entries(templateColors)) {
+    const overrides = Object.entries(defaults).flatMap(([key, fallback]) => {
+      const value = fields.get(`color-${template}-${key}`);
+      return validColor(value) && value.toLowerCase() !== fallback ? [[key, value.toLowerCase()]] : [];
+    });
+    if (overrides.length) colors[template] = Object.fromEntries(overrides);
+  }
+  if (Object.keys(colors).length) data.colors = colors;
   return {data, template: fields.get('template')};
 }
 
@@ -26,15 +36,15 @@ function htmlSections(data, column) {
   return filledSections(data, column).map(({name, label}) => `<section><h3>${label}</h3><p>${html(data[name])}</p></section>`).join('');
 }
 
-function twoColumnDocument(data, photo, template) {
+function twoColumnDocument(data, photo, template, style) {
   const contacts = cvContacts(data);
   const sidebar = htmlSections(data, 'sidebar');
-  return `<article class="resume resume-${template}">
+  return `<article class="resume resume-${template}" style="${style}">
     ${photo ? `<img class="resume-photo" src="${photo}" alt="Profile photo">` : ''}
     <header class="executive-name"><h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p>${html(data.headline)}</p>` : ''}</header>
     ${contacts.length || sidebar ? `<div class="executive-sidebar">
-      ${contacts.length ? `<section><h3>Contact</h3>${contacts.map((contact) => `<p>${html(contact)}</p>`).join('')}</section>` : ''}
+      ${contacts.length ? `<section><h3>Contact</h3>${contacts.map((contact) => `<p class="resume-contact">${html(contact)}</p>`).join('')}</section>` : ''}
       ${sidebar}
     </div>` : ''}
     <div class="executive-sections">${htmlSections(data, 'main')}</div>
@@ -43,15 +53,32 @@ function twoColumnDocument(data, photo, template) {
 
 export function cvDocument({data, template, photo}) {
   const image = profilePhoto(photo);
-  if (template === 'executive' || template === 'nursing') return twoColumnDocument(data, image, template);
+  const style = Object.entries(cvPalette(template, data.colors)).map(([key, value]) => `--cv-${key}:${value}`).join(';');
+  if (template === 'executive' || template === 'nursing') return twoColumnDocument(data, image, template, style);
   const contacts = cvContacts(data).map(html).join(' · ');
-  return `<article class="resume resume-${Object.hasOwn(templates, template) ? template : 'clinical'}">
+  return `<article class="resume resume-${Object.hasOwn(templates, template) ? template : 'clinical'}" style="${style}">
     <div class="resume-heading">${image ? `<img class="resume-photo" src="${image}" alt="Profile photo">` : ''}
       <h2>${html(data.name || 'Your name')}</h2>
       ${data.headline ? `<p class="resume-headline">${html(data.headline)}</p>` : ''}
       ${contacts ? `<p class="resume-contact">${contacts}</p>` : ''}</div>
     <div class="resume-sections">${htmlSections(data)}</div>
   </article>`;
+}
+
+function colorControls(template, colors) {
+  return `<details class="cv-color-settings">
+    <summary>Template colors</summary>
+    ${Object.entries(templateColors).map(([name, defaults]) => {
+      const palette = cvPalette(name, colors);
+      return `<div class="cv-color-grid" data-color-template="${name}"${name === template ? '' : ' hidden'}>
+        ${Object.entries(defaults).map(([key, fallback]) => `<label class="cv-color-field">
+          <input type="color" name="color-${name}-${key}" value="${palette[key]}" data-default-color="${fallback}">
+          <span>${colorLabels[key]}</span>
+        </label>`).join('')}
+      </div>`;
+    }).join('')}
+    ${action('reset-cv-colors', 'Reset template colors', '', 'outline')}
+  </details>`;
 }
 
 export function cvPage(document, authenticated, cloudReady, revision) {
@@ -64,6 +91,7 @@ export function cvPage(document, authenticated, cloudReady, revision) {
           ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
         </div>
         ${authenticated ? '<p class="muted">Save your CV to apply template changes to your existing NFC and CV links.</p>' : ''}
+        ${colorControls(document.template, document.data.colors)}
         ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
           <div class="cv-field-grid">${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}</div>
         </fieldset>`).join('')}
@@ -148,42 +176,54 @@ export async function renderQR(url, container) {
     <a class="button outline" download="nursync-cv-qr.png" href="${imageUrl}">Download QR code</a>`;
 }
 
-function twoColumnPdf(data, portrait, template) {
+function pdfPaper(size, color) {
+  return {type: 'rect', x: 0, y: 0, w: size.width, h: size.height, color};
+}
+
+function twoColumnPdf(data, portrait, template, palette) {
   const nursing = template === 'nursing';
-  const width = 595.28;
   const section = (label, body, sidebar = false) => [
-    {text: label.toUpperCase(), bold: true, fontSize: sidebar ? 11 : 14, headlineLevel: 2},
-    {canvas: [{type: 'line', x1: 0, y1: 0, x2: sidebar ? 146 : 369, y2: 0, lineWidth: 1.25}], margin: [0, 4, 0, 8]},
+    {text: label.toUpperCase(), bold: true, fontSize: sidebar ? 11 : 14, color: palette.headings, headlineLevel: 2},
+    {canvas: [
+      {type: 'line', x1: 0, y1: 0, x2: sidebar ? 146 : 369, y2: 0, lineWidth: 1.25, lineColor: palette.divider},
+      ...(nursing && !sidebar ? [
+        {type: 'line', x1: -9, y1: -16, x2: -9, y2: 0, lineWidth: .7, lineColor: palette.timeline},
+        {type: 'ellipse', x: -9, y: -11, r1: 2.6, r2: 2.6, color: palette.marker},
+      ] : []),
+    ], margin: [0, 4, 0, 8]},
     {stack: body, margin: [0, 0, 0, 14]},
   ];
   const contacts = cvContacts(data);
   const sidebar = [
-    ...(contacts.length ? section('Contact', contacts.map((text) => ({text, margin: [0, 0, 0, 5]})), true) : []),
+    ...(contacts.length ? section('Contact', contacts.map((text) => ({text, color: palette.contact, margin: [0, 0, 0, 5]})), true) : []),
     ...filledSections(data, 'sidebar').flatMap(({name, label}) => section(label, [{text: data[name]}], true)),
   ];
   const main = filledSections(data, 'main').flatMap(({name, label}) => section(label, [{text: data[name]}]));
   const identity = [
-    {text: data.name.toUpperCase(), fontSize: 28, bold: true, headlineLevel: 1},
-    ...(data.headline ? [{text: data.headline.toUpperCase(), fontSize: 13, bold: true, margin: [0, 6, 0, 0]}] : []),
+    {text: data.name.toUpperCase(), fontSize: 28, bold: true, headlineLevel: 1, color: palette.name},
+    ...(data.headline ? [{text: data.headline.toUpperCase(), fontSize: 13, bold: true, color: palette.headline, margin: [0, 6, 0, 0]}] : []),
   ];
   const headerColumns = [
     {width: nursing ? 126 : 146, stack: portrait ? [{image: portrait, width: nursing ? 110 : 138}] : []},
     {width: '*', stack: identity, alignment: nursing ? 'right' : 'center',
-      margin: [0, nursing ? 16 : 57, 0, 0], ...(nursing ? {color: '#ffffff'} : {})},
+      margin: [0, nursing ? 16 : 57, 0, 0]},
   ];
   const header = nursing
-    ? {table: {widths: ['*'], body: [[{columns: headerColumns, columnGap: 18, fillColor: '#303848', margin: [12, 12, 12, 12]}]]},
+    ? {table: {widths: ['*'], body: [[{columns: headerColumns, columnGap: 18, fillColor: palette.header, margin: [12, 12, 12, 12]}]]},
       layout: 'noBorders', margin: [0, 0, 0, 14]}
     : {columns: headerColumns, columnGap: 26, margin: [0, 0, 0, 19]};
   return {
     info: {title: `${data.name} · CV`},
     pageSize: 'A4',
     pageMargins: [24, 24, 30, 35],
-    defaultStyle: {fontSize: 10.5, lineHeight: 1.2, color: '#191b20'},
-    background: (page) => page === 1 ? {canvas: [
-      nursing ? {type: 'rect', x: 24, y: 24, w: 158, h: 783, color: '#edf0f3'}
-        : {type: 'rect', x: 0, y: 0, w: width, h: 62, linearGradient: ['#165d62', '#064ba1']},
-    ]} : null,
+    defaultStyle: {fontSize: 10.5, lineHeight: 1.2, color: palette.body},
+    background: (page, size) => ({canvas: [
+      pdfPaper(size, palette.paper),
+      ...(page === 1 ? [
+        nursing ? {type: 'rect', x: 24, y: 24, w: 158, h: 783, color: palette.sidebar}
+          : {type: 'rect', x: 0, y: 0, w: size.width, h: 62, linearGradient: [palette['gradient-start'], palette['gradient-end']]},
+      ] : []),
+    ]}),
     content: [header, {columns: [
       {width: 146, stack: sidebar, margin: nursing ? [10, 0, 6, 0] : [0, 0, 0, 0]},
       {width: '*', stack: main},
@@ -214,36 +254,42 @@ async function roundPortrait(photo, borderColor) {
 }
 
 export function pdfDefinition({data, template, photo}, portrait) {
-  if (template === 'executive' || template === 'nursing') return twoColumnPdf(data, portrait, template);
+  const palette = cvPalette(template, data.colors);
+  if (template === 'executive' || template === 'nursing') return twoColumnPdf(data, portrait, template, palette);
   const image = profilePhoto(photo);
   const classic = template === 'classic';
   const modern = template === 'modern';
-  const accent = classic ? '#273449' : modern ? '#294B80' : '#075B55';
   const contact = cvContacts(data).join('  ·  ');
-  const sections = filledSections(data).flatMap(({name, label}) => [
+  const entries = filledSections(data);
+  const sections = entries.flatMap(({name, label}, index) => [
     {text: label, style: 'section', headlineLevel: 2},
-    {text: data[name], margin: [0, 0, 0, 10]},
+    {text: data[name], margin: [0, 0, 0, index === entries.length - 1 ? 0 : 10]},
   ]);
+  const identity = {stack: [
+    ...(image ? [{image, fit: [76, 76], margin: [0, 0, 0, 10]}] : []),
+    {text: data.name, style: 'name', headlineLevel: 1},
+    ...(data.headline ? [{text: data.headline, style: 'headline'}] : []),
+    ...(contact ? [{text: contact, color: palette.contact, margin: [0, 5, 0, 0]}] : []),
+  ], alignment: classic ? 'center' : 'left'};
+  const header = modern ? [{
+    table: {widths: ['*'], body: [[identity]]},
+    layout: {hLineWidth: () => 0, vLineWidth: (index) => index === 0 ? 3 : 0, vLineColor: () => palette.divider, paddingLeft: () => 10},
+    margin: [0, 0, 0, 14],
+  }] : [identity, {canvas: [
+    {type: 'line', x1: 0, y1: 0, x2: 503, y2: 0, lineWidth: classic ? 1 : 1.5, lineColor: palette.divider},
+  ], margin: [0, 9, 0, 8]}];
   return {
     info: {title: `${data.name} · CV`},
     pageSize: 'A4',
     pageMargins: [46, 48, 46, 46],
-    defaultStyle: {fontSize: 10.5, lineHeight: 1.2, color: '#202B2A'},
+    defaultStyle: {fontSize: 10.5, lineHeight: 1.2, color: palette.body},
+    background: (_page, size) => ({canvas: [pdfPaper(size, palette.paper)]}),
     styles: {
-      name: {fontSize: 26, bold: true, color: accent},
-      headline: {fontSize: 12, color: accent, margin: [0, 4, 0, 4]},
-      section: {fontSize: 12, bold: true, color: accent, margin: [0, 8, 0, 4]},
+      name: {fontSize: 26, bold: true, color: palette.name},
+      headline: {fontSize: 12, color: palette.headline, margin: [0, 4, 0, 4]},
+      section: {fontSize: 12, bold: true, color: palette.headings, margin: [0, 8, 0, 4]},
     },
-    content: [{
-      stack: [
-        ...(image ? [{image, fit: [76, 76], margin: [0, 0, 0, 10]}] : []),
-        {text: data.name, style: 'name', headlineLevel: 1},
-        ...(data.headline ? [{text: data.headline, style: 'headline'}] : []),
-        ...(contact ? [{text: contact, margin: [0, 5, 0, 0]}] : []),
-      ],
-      margin: [0, 0, 0, modern ? 18 : 12],
-      alignment: classic ? 'center' : 'left',
-    }, ...sections],
+    content: [...header, ...sections],
     pageBreakBefore(current, next) {
       return current.headlineLevel === 2 && next.length === 0;
     },
@@ -256,7 +302,7 @@ export async function downloadCV(document) {
   const round = ['executive', 'nursing'].includes(document.template);
   const [{default: pdfMake}, {default: fonts}, portrait] = await Promise.all([
     import('pdfmake/build/pdfmake.js'), import('pdfmake/build/vfs_fonts.js'),
-    round && photo ? roundPortrait(photo, document.template === 'nursing' ? '#ffffff' : '#0078a8') : null,
+    round && photo ? roundPortrait(photo, cvPalette(document.template, document.data.colors)['photo-border']) : null,
   ]);
   pdfMake.addVirtualFileSystem(fonts);
   const filename = document.data.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80);

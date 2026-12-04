@@ -692,6 +692,11 @@ function handleInput(event) {
   if (form.dataset.form) state.edited = true;
   if (form.dataset.form === 'cv') {
     const document = readCV(form);
+    if (input.name === 'template') {
+      form.querySelectorAll('[data-color-template]').forEach((palette) => {
+        palette.hidden = palette.dataset.colorTemplate !== document.template;
+      });
+    }
     const revision = form.dataset.revision === '' ? null : Number(form.dataset.revision);
     state.draft = {document, revision};
     root.querySelector('#cv-preview').innerHTML = cvDocument({...document, photo: state.profile?.photo});
@@ -771,6 +776,12 @@ async function operateCard(writing) {
 }
 
 async function clickAction(target, id) {
+  if (target === 'reset-cv-colors') {
+    const inputs = [...root.querySelectorAll('[data-color-template]:not([hidden]) input')];
+    for (const input of inputs) input.value = input.dataset.defaultColor;
+    inputs[0]?.dispatchEvent(new Event('input', {bubbles: true}));
+    return;
+  }
   if (target === 'card-photo-setting') {
     const setting = root.querySelector('input[name="card_photo"]');
     setting?.scrollIntoView({block: 'center'});

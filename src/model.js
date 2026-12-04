@@ -84,6 +84,7 @@ export function browserUrl(origin, path, kind, token) {
 export function documentForSharing(cv) {
   const fields = cvFields.filter((field) => cv.share_contacts || !field.private);
   const data = Object.fromEntries(fields.map(({name}) => [name, cv.data[name]]).filter(([, value]) => typeof value === 'string'));
+  if (cv.data.colors) data.colors = cv.data.colors;
   return {data, template: cv.template};
 }
 
