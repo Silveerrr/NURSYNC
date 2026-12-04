@@ -36,6 +36,8 @@ let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
 let sourceListings = false;
 let adminMode = false;
+let employerMode = false;
+const jobApplications = [];
 const adminAccounts = Array.from({length: 12}, (_, index) => ({
   id: '40000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
   role: 'nurse', created_at: days, nurseName: 'Test Nurse ' + (index + 1),
@@ -128,7 +130,8 @@ try {
       else throw new Error('Unexpected auth request ' + path);
     } else if (path === '/rest/v1/members') {
       data = new URL(request.url()).searchParams.get('role') === 'neq.admin' ? adminAccounts
-        : [{id, role: adminMode ? 'admin' : 'nurse', notify_applications: true}];
+        : [{id, role: adminMode ? 'admin' : employerMode ? 'employer' : 'nurse', notify_applications: true,
+          ...(employerMode ? {employer_status: 'verified', verified_organization: 'Teaching Clinic'} : {})}];
     } else if (path === '/rest/v1/rpc/admin_nurse_names') {
       data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
     } else if (path === '/rest/v1/profiles') {
@@ -157,7 +160,7 @@ try {
       } : null;
     } else if (path === '/rest/v1/jobs') {
       data = catalogPublished && !adminMode ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
-        market: 'Philippines', skills: ['BLS'], min_years: 2}] : [];
+        market: 'Philippines', skills: ['BLS'], min_years: 2, status: 'published', employer_id: id}] : [];
     } else if (path === '/rest/v1/job_leads') {
       data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
         work_type: 'Plantilla', salary: 'Salary Grade 15', deadline: days, qualifications: 'BS Nursing',
@@ -168,7 +171,12 @@ try {
       if (request.method() === 'POST') saved.push(body);
       data = saved;
     } else if (path === '/rest/v1/applications') {
-      data = [];
+      const jobFilter = new URL(request.url()).searchParams.get('job_id');
+      data = jobApplications.filter((entry) => !jobFilter || jobFilter === 'eq.' + entry.job_id);
+    } else if (path === '/rest/v1/rpc/submit_application') {
+      jobApplications.push({id: cardId, job_id: body.job, candidate: 'Ada Cruz, RN', candidate_email: 'ada@example.test',
+        created_at: days, note: body.cover_note, status: 'submitted', jobs: {title: 'Staff nurse'}});
+      data = cardId;
     } else if (path === '/rest/v1/career_events') {
       if (request.method() === 'POST') calendarEvents.push({id: cardId, ...body});
       if (request.method() === 'DELETE') calendarEvents.length = 0;
@@ -762,6 +770,26 @@ try {
   await shown(visitor.getByText('Password updated.'));
   assert.ok(authEvents.some((event) => event.path === '/auth/v1/user' && event.body.password === 'reset-password-for-test'));
 
+  await page.setViewportSize({width: 1280, height: 720});
+  const vacancy = base + '#job?id=' + shareId;
+  await page.goto(vacancy);
+  await page.getByLabel('Message to the employer (optional)').fill('Interested in this vacancy.');
+  await page.getByRole('button', {name: 'Submit application'}).click();
+  await shown(page.getByText('Application submitted.', {exact: true}));
+  employerMode = true;
+  await page.reload();
+  await shown(page.getByRole('heading', {name: 'Applicants', exact: true}));
+  await shown(page.getByText('Ada Cruz, RN', {exact: true}));
+  jobApplications.push({...jobApplications[0], id, candidate: 'Another Nurse', note: ''});
+  await change('applications', 'INSERT');
+  await shown(page.getByText('Another Nurse', {exact: true}));
+  await page.getByText('Ada Cruz, RN', {exact: true}).click();
+  await shown(page.getByText('Interested in this vacancy.'));
+  await page.getByRole('link', {name: 'Employer Dashboard', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'Applicant pipeline'}));
+  await page.getByRole('link', {name: 'View vacancy · 2 applicants'}).click();
+  await shown(page.getByRole('heading', {name: 'Applicants', exact: true}));
+  employerMode = false;
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');

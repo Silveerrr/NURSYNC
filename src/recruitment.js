@@ -125,17 +125,22 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
     </form>`;
 }
 
-export function jobPage(job, member, application, cv, saved) {
+export function jobPage(job, member, application, cv, saved, applicants = null) {
   if (!job) return heading('Job unavailable') + `<section class="card">${empty('This vacancy may have closed or been removed.')}${nav('jobs', 'Browse jobs')}</section>`;
   const published = job.status === 'published';
   const nurse = member?.role === 'nurse' && !member.suspended;
-  return heading(html(job.title), '', nav('jobs', 'All jobs', 'secondary'))
+  const owner = member?.role === 'employer' && member.id === job.employer_id;
+  return heading(html(job.title), '', owner
+    ? nav('employer', 'Employer Dashboard', 'secondary') : nav('jobs', 'All jobs', 'secondary'))
     + `<div class="work-grid"><article class="card">${vacancyDetails(job)}${badge(stateLabel(job.status))}
       <h2 class="spaced">Job description</h2><p class="prose">${html(job.description)}</p>
       <h2>Qualifications</h2><p class="prose">${html(job.qualifications)}</p>
       ${job.min_years ? `<p>Minimum experience: ${job.min_years} years</p>` : ''}
       ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
-    </article><section class="card"><h2>Application</h2>
+    </article>${owner ? `<section class="card"><h2>Applicants</h2>
+      ${applicants === null ? empty('Your employer account must be active and verified for the organization on this vacancy to review applications.')
+        : applicants.length ? applicants.map(applicantCard).join('') : empty('No applications for this vacancy yet.')}
+    </section>` : `<section class="card"><h2>Application</h2>
       ${application ? `<p>${badge(applicationStatuses[application.status])}</p>${interview(application)}${nav('applications', 'My applications', 'secondary')}`
         : !published ? empty('This vacancy is closed to new applications.')
         : nurse ? `<form data-form="apply" data-id="${job.id}">
@@ -145,7 +150,7 @@ export function jobPage(job, member, application, cv, saved) {
           ${submit('Submit application')}
         </form>` : member ? empty('Applications are available to active nurse accounts.') : nav('login?next=' + encodeURIComponent(vacancyLink(job.id)), 'Log in to apply')}
       ${nurse && published ? `<div class="spaced">${action('save-job', saved ? 'Remove saved job' : 'Save job', job.id)}</div>` : ''}
-    </section></div>`;
+    </section>`}</div>`;
 }
 
 export function swipePage(jobs, saved, reviewed) {
@@ -241,6 +246,10 @@ export function profilePage(profile, member, email) {
 
 export function employerPage(member, jobs, applications) {
   const verified = member.employer_status === 'verified';
+  const applicantCounts = new Map();
+  for (const application of applications) {
+    applicantCounts.set(application.job_id, (applicantCounts.get(application.job_id) ?? 0) + 1);
+  }
   return heading('Employer Dashboard', 'Post vacancies and manage your applicants.', nav('profile', 'Employer profile', 'secondary'))
     + `<div class="work-grid">
       <section class="card"><h2>Post a vacancy</h2>
@@ -258,10 +267,14 @@ export function employerPage(member, jobs, applications) {
           <p>Complete your employer profile so the NURSYNC team can review your organization.</p>${nav('profile', 'Complete employer profile')}`}
       </section>
       <section class="card"><h2>Your vacancies</h2>
-      ${jobs.length ? jobs.map((job) => `<article class="row"><h3>${html(job.title)}</h3>${vacancyDetails(job)}
+      ${jobs.length ? jobs.map((job) => {
+        const count = applicantCounts.get(job.id) ?? 0;
+        return `<article class="row"><h3>${html(job.title)}</h3>${vacancyDetails(job)}
         <p>${badge(stateLabel(job.status))}</p>${job.review_note ? `<p class="prose">${html(job.review_note)}</p>` : ''}
-        <div class="actions">${nav(vacancyLink(job.id), 'View vacancy', 'outline')}
-        ${['pending', 'published'].includes(job.status) ? action('close-job', 'Close vacancy', job.id, 'danger') : ''}</div></article>`).join('')
+        <div class="actions">${nav(vacancyLink(job.id), verified && member.verified_organization === job.company
+          ? `View vacancy · ${count} ${count === 1 ? 'applicant' : 'applicants'}` : 'View vacancy', 'outline')}
+        ${['pending', 'published'].includes(job.status) ? action('close-job', 'Close vacancy', job.id, 'danger') : ''}</div></article>`;
+      }).join('')
         : empty('Vacancies you submit will appear here.')}</section>
     </div><section class="card"><h2>Applicant pipeline</h2>
       ${applications.length ? applications.map(applicantCard).join('') : empty('Applications to your vacancies will appear here.')}

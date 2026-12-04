@@ -247,7 +247,10 @@ async function jobLeadsQuery() {
   return response.error?.code === 'PGRST205' ? [] : result(response);
 }
 const savedQuery = () => result(table('saved_jobs').select('job_id'));
-const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
+function applicationsQuery(jobId) {
+  const query = table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false});
+  return result(jobId ? query.eq('job_id', jobId) : query);
+}
 async function adminAccountsQuery() {
   const members = await result(table('members').select('*,profiles(name,data)').neq('role', 'admin').order('created_at', {ascending: false}));
   const nurseIds = members.filter(({role}) => role === 'nurse').map(({id}) => id);
@@ -390,7 +393,9 @@ async function getPage(page, params, renderId) {
     ]);
     const identifiers = saved.map((entry) => entry.job_id);
     if (escapePage(page, renderId)) state.saved = identifiers;
-    return jobPage(job, member, application, cv, identifiers.includes(id));
+    const canReview = job && allowed('employer') && job.employer_id === member.id
+      && member.employer_status === 'verified' && member.verified_organization === job.company;
+    return jobPage(job, member, application, cv, identifiers.includes(id), canReview ? await applicationsQuery(id) : null);
   }
   if (page === 'cv') {
     if (member && !allowed('nurse')) return accountGate('CV Creator', 'nurse');
