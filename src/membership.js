@@ -68,7 +68,7 @@ export function cardOrder() {
     <dialog class="card nfc-order-review" aria-label="Confirm NFC card order">
       <h2>Check your order</h2><div data-order-summary></div>
       <form method="dialog" class="actions">
-        <button class="button outline" value="edit">Edit details</button><button class="button" value="confirm">Confirm order</button>
+        <button class="button outline" value="edit" autofocus>Edit details</button><button class="button" value="confirm">Confirm order</button>
       </form>
     </dialog></section>`;
 }
@@ -94,14 +94,18 @@ export async function reviewCardOrder(form, data) {
 }
 
 export function showCardReceipt(delivery) {
-  const receipt = document.createElement('div');
-  receipt.className = 'nfc-order-receipt';
-  receipt.setAttribute('role','status');
-  receipt.innerHTML = `<div class="card"><span class="nfc-receipt-check" aria-hidden="true">✓</span>
-    <h2>Order received</h2><p>${delivery ? 'We’ll deliver your card to the pinned address after the team confirms payment and delivery details.'
-      : 'The team will confirm payment and arrange pickup at DLSHSI.'}</p></div>`;
+  const receipt = document.createElement('dialog');
+  receipt.className = 'card nfc-order-receipt';
+  receipt.setAttribute('aria-labelledby', 'nfc-receipt-title');
+  receipt.setAttribute('aria-describedby', 'nfc-receipt-detail');
+  receipt.innerHTML = `<span class="nfc-receipt-check" aria-hidden="true">✓</span>
+    <h2 id="nfc-receipt-title">Order received</h2>
+    <p id="nfc-receipt-detail">${delivery ? 'We’ll deliver your card to the pinned address after the team confirms payment and delivery details.'
+      : 'The team will confirm payment and arrange pickup at DLSHSI.'}</p>
+    <form method="dialog"><button class="button" autofocus>Close</button></form>`;
+  receipt.addEventListener('close', () => receipt.remove(), {once:true});
   document.body.append(receipt);
-  setTimeout(() => receipt.remove(), 2000);
+  receipt.showModal();
 }
 
 export function membershipPage(member, requests) {

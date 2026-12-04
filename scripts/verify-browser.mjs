@@ -961,15 +961,32 @@ try {
   await page.locator('[data-delivery-map]').click();
   assert.equal(await page.getByLabel('Pin coordinates').inputValue(),'14.330000, 120.950000');
   const review = page.getByRole('dialog',{name:'Confirm NFC card order'});
+  const assertCentered = async (dialog) => {
+    const offset = await dialog.evaluate((element) => {
+      const {left, top, width, height} = element.getBoundingClientRect();
+      return {x: left + width / 2 - innerWidth / 2, y: top + height / 2 - innerHeight / 2};
+    });
+    assert.ok(Math.abs(offset.x) < 2 && Math.abs(offset.y) < 2,
+      `Dialog center differs from the viewport center by ${offset.x}px horizontally and ${offset.y}px vertically.`);
+  };
+  await page.setViewportSize({width:1440,height:900});
   await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
   await shown(review.getByText('Sample delivery address',{exact:true}));
   await shown(review.getByText('Ada Cruz, RN',{exact:true}));
+  await assertCentered(review);
   await review.getByRole('button',{name:'Edit details'}).click();
   assert.equal(purchaseRequests.length,0);
+  await page.setViewportSize({width:320,height:600});
   await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
+  await assertCentered(review);
   await review.getByRole('button',{name:'Confirm order'}).click();
-  await shown(page.locator('.nfc-order-receipt').getByRole('heading',{name:'Order received'}));
-  await gone(page.locator('.nfc-order-receipt'));
+  const receipt = page.getByRole('dialog',{name:'Order received',exact:true});
+  await shown(receipt);
+  await page.waitForTimeout(2100);
+  await shown(receipt);
+  await assertCentered(receipt);
+  await receipt.getByRole('button',{name:'Close',exact:true}).click();
+  await gone(receipt);
   await shown(page.getByRole('link',{name:'Open delivery pin in Google Maps',exact:true}));
   await shown(page.getByText('Name on card: Ada Cruz, RN',{exact:true}));
   adminMode = true;

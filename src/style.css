@@ -114,16 +114,20 @@ p { margin: 0 0 .75rem; }
 .nfc-art-pearl { background: radial-gradient(ellipse at bottom right,#b4e0d7 0%,#e5f3ed 40%,#fff8e8 77%); color: #124c45; }
 .delivery-map { min-height: 17rem; border-radius: .75rem; margin-bottom: .75rem; }
 [data-delivery-address] > a { margin-bottom: .7rem; }
-.nfc-order-review.card { width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto; margin: auto; color: var(--ink); }
-.nfc-order-review::backdrop { background: rgb(13 36 33 / 58%); }
+.nfc-order-review.card, .nfc-order-receipt.card {
+  position: fixed; inset: 50% auto auto 50%; translate: -50% -50%; margin: 0;
+  width: min(32rem, calc(100% - 1.5rem)); height: fit-content;
+  max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem); overflow-y: auto; color: var(--ink);
+}
+.nfc-order-review::backdrop, .nfc-order-receipt::backdrop { background: rgb(13 36 33 / 58%); }
 .nfc-order-summary { display: grid; grid-template-columns: max-content 1fr; gap: .5rem .85rem; }
 .nfc-order-summary dt { font-weight: 750; }
 .nfc-order-summary dd { margin: 0; overflow-wrap: anywhere; }
-.nfc-order-receipt { position: fixed; z-index: 101; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(13 36 33 / 58%); }
-.nfc-order-receipt .card { width: min(100%,28rem); text-align: center; margin: 0; animation: nfc-receipt-in .35s ease-out both; }
+.nfc-order-receipt.card { width: min(28rem, calc(100% - 1.5rem)); text-align: center; }
+.nfc-order-receipt[open] { animation: nfc-receipt-in .35s ease-out both; }
 .nfc-receipt-check { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; color: white; background: #147342; font-weight: 800; font-size: 1.45rem; margin-bottom: .55rem; }
 @keyframes nfc-receipt-in { from { transform: scale(.93); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .nfc-order-receipt .card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nfc-order-receipt[open] { animation: none; } }
 @media (max-width: 900px) {
   .nurse-shell .topbar { flex-wrap: wrap; }
   .topbar .premium-header-desktop { display: none; }
