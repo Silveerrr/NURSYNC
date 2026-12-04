@@ -1,6 +1,6 @@
 const pageTables = {
   home: [],
-  jobs: ['jobs', 'job_leads', 'saved_jobs'],
+  jobs: ['jobs', 'job_leads', 'saved_jobs', 'external_job_applications'],
   swipe: ['jobs', 'saved_jobs'],
   job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
   matching: ['jobs', 'profiles'],
@@ -11,14 +11,15 @@ const pageTables = {
   profile: ['profiles'],
   settings: ['cvs'],
   contact: ['tickets'],
-  applications: ['applications', 'jobs'],
+  applications: ['applications', 'jobs', 'external_job_applications'],
   alerts: ['notifications'],
   employer: ['jobs', 'applications'],
   admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
 };
 const publicTables = new Set(['jobs', 'job_leads', 'cpd_listings']);
-const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'notifications']);
-const nurseColumns = {saved_jobs: 'nurse_id', saved_cpd: 'nurse_id', applications: 'nurse_id', notifications: 'nurse_id'};
+const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'external_job_applications', 'notifications']);
+const nurseColumns = {saved_jobs: 'nurse_id', saved_cpd: 'nurse_id', applications: 'nurse_id',
+  external_job_applications: 'nurse_id', notifications: 'nurse_id'};
 
 export function pageBindings(page, member) {
   if (!Object.hasOwn(pageTables, page)) return [];

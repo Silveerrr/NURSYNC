@@ -28,6 +28,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040005_cv_colors.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040006_source_catalog.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040007_catalog_listings.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040008_external_job_applications.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -40,7 +41,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -48,6 +49,25 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   }
   assert.equal((await one('select role from public.members where id=$1', ids.nurse)).role, 'nurse');
   await query("update public.members set role = 'admin' where id = $1", ids.admin);
+
+  await t.test('External application tracking is private to each nurse', async () => {
+    const insert = "insert into public.external_job_applications (listing_key, title, listing_url) values ('lead:1', 'Nurse I', 'https://example.test/job')";
+    await who('nurse');
+    await query(insert);
+    await assert.rejects(query(insert), /duplicate key/);
+    assert.equal((await one('select title from public.external_job_applications')).title, 'Nurse I');
+    await who('stranger');
+    assert.deepEqual(await rows('delete from public.external_job_applications returning listing_key'), []);
+    await query(insert);
+    assert.equal((await rows('select listing_key from public.external_job_applications')).length, 1);
+    await who('employer');
+    assert.deepEqual(await rows('select * from public.external_job_applications'), []);
+    await assert.rejects(query(insert), /row-level security/);
+    await who();
+    await assert.rejects(query('select * from public.external_job_applications'), /permission denied/);
+    await who('nurse');
+    assert.equal((await rows('delete from public.external_job_applications returning listing_key')).length, 1);
+  });
 
   await t.test('CV privacy, stable links, revision checks, and NFC revocation', async () => {
     await who('unconfirmed');

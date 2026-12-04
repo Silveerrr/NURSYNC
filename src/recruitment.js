@@ -38,7 +38,25 @@ function vacancyCard(job, saved, match, sample = false, position = 0) {
   </article>`;
 }
 
-export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
+export function externalJobRecord(job, source) {
+  const listingUrl = safeUrl(source === 'jooble' ? job.link : job.source_url)
+    || (source === 'lead' ? safeUrl(job.alternate_url) : '');
+  if (!listingUrl || listingUrl.length > 2048) return null;
+  const listingKey = source === 'jooble' ? 'jooble:' + listingUrl.split(/[?#]/, 1)[0] : 'lead:' + job.id;
+  if (listingKey.length > 1000) return null;
+  return {listing_key: listingKey, listing_url: listingUrl, title: job.title.slice(0, 250),
+    company: (job.company ?? '').slice(0, 250), location: (job.location ?? '').slice(0, 250)};
+}
+
+function appliedControl(job, source, tracked) {
+  if (!tracked) return '';
+  const record = externalJobRecord(job, source);
+  if (!record) return '';
+  return tracked.has(record.listing_key) ? nav('applications', 'Applied · View tracker', 'secondary')
+    : action('mark-external-applied', 'Mark as applied', record.listing_key, 'secondary');
+}
+
+export function joobleCards(feed, {search = '', market = '', list = '', tracked = null} = {}) {
   if (!feed?.enabled || market === 'International' || list === 'saved') return '';
   if (!feed.jobs.length && !feed.unavailable) return '';
   const jobs = feed.jobs.filter((job) => [job.title, job.company, job.location].join(' ').toLowerCase().includes(search.toLowerCase()));
@@ -47,12 +65,13 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
       : jobs.length ? jobs.map((job, index) => `<article class="card listing catalog-card">${jobPhoto(job, index)}
       <div class="catalog-card-body"><h3>${html(job.title)}</h3>
       <p>${[job.company, job.location, job.salary].filter(Boolean).map(html).join(' · ')}</p>
-      <div class="catalog-card-action"><a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a></div>
+      <div class="actions catalog-card-action"><a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a>
+        ${appliedControl(job, 'jooble', tracked)}</div>
       </div></article>`).join('')
         : empty('No Jooble jobs match your search.')}</section>`;
 }
 
-export function jobLeadCards(leads, {search = '', market = '', list = ''} = {}) {
+export function jobLeadCards(leads, {search = '', market = '', list = '', tracked = null} = {}) {
   if (!leads.length || market === 'International' || list === 'saved') return '';
   const today = manilaDate();
   const expired = (lead) => lead.deadline && lead.deadline < today;
@@ -73,15 +92,16 @@ export function jobLeadCards(leads, {search = '', market = '', list = ''} = {}) 
           <div class="actions catalog-card-action">
             ${source ? `<a class="button outline" href="${html(source)}" target="_blank" rel="noopener noreferrer">${lead.search_link ? 'Search source listings' : 'View source listing'}</a>` : ''}
             ${alternate ? `<a class="button outline" href="${html(alternate)}" target="_blank" rel="noopener noreferrer">Alternate listing</a>` : ''}
+            ${appliedControl(lead, 'lead', tracked)}
           </div>
         </div></article>`;
     }).join('')}
   </section>`;
 }
 
-export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all', leads = []} = {}) {
+export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all', leads = [], tracked = null} = {}) {
   return `<div class="catalog-banner jobs-banner">${heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
-    nurse ? `<div class="actions">${nav('swipe', 'Swipe jobs')}${nav('matching', 'Job recommendations', 'secondary')}</div>` : '')}</div>`
+    nurse ? `<div class="actions">${nav('swipe', 'Swipe jobs')}${nav('matching', 'Job recommendations', 'secondary')}${nav('applications', 'My applications', 'outline')}</div>` : '')}</div>`
     + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
     + `<form class="job-board" data-filter="jobs">
       <section class="card filters job-board-filters" aria-label="Job filters">
@@ -92,8 +112,8 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
       </section>
       <div class="job-board-results" aria-label="Job results">
         <div id="job-results">${jobCards(jobs, saved, jooble, {list, hasLeads: !!leads.length})}</div>
-        <div id="job-leads">${jobLeadCards(leads, {list})}</div>
-        <div id="jooble-results">${joobleCards(jooble, {list})}</div>
+        <div id="job-leads">${jobLeadCards(leads, {list, tracked})}</div>
+        <div id="jooble-results">${joobleCards(jooble, {list, tracked})}</div>
       </div>
     </form>`;
 }
@@ -138,8 +158,21 @@ export function matchesPage(matches) {
       : empty('No current jobs match the skills or experience in your profile.'));
 }
 
-export function applicationsPage(applications) {
+export function applicationsPage(applications, external) {
   return heading('Applications', 'Track your applications and open interview invitations here.')
+    + (external === null ? '' : `<section aria-labelledby="external-applications">
+      <h2 id="external-applications">Applications outside NURSYNC</h2>
+      <p class="muted">After sending your résumé on an external site, use Mark as applied in Find Jobs. These entries are private and tracked by you.</p>
+      ${external.length ? external.map((item) => `<article class="card">
+        <div class="listing"><div><h3>${html(item.title)}</h3>
+          <p>${[item.company, item.location, 'Marked ' + dateLabel(item.created_at)].filter(Boolean).map(html).join(' · ')}</p></div>
+          <div>${badge('Applied')}</div></div>
+        <div class="actions">
+          ${safeUrl(item.listing_url) ? `<a class="button outline" href="${html(safeUrl(item.listing_url))}" target="_blank" rel="noopener noreferrer">Open original listing</a>` : ''}
+          ${action('remove-external-applied', 'Remove from tracker', item.listing_key, 'outline')}
+        </div>
+      </article>`).join('') : empty('No external applications tracked yet.')}
+    </section><h2>Applications through NURSYNC</h2>`)
     + (applications.length ? applications.map((item) => `<section class="card">
       <div class="listing"><div><h2>${html(item.jobs?.title ?? 'Vacancy')}</h2><p>${html(item.jobs?.company)} · Sent ${dateLabel(item.created_at)}</p></div>
       <div>${badge(applicationStatuses[item.status])}</div></div>

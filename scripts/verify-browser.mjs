@@ -29,6 +29,7 @@ const days = manilaDate();
 const alerts = [];
 const saved = [];
 const savedPrograms = [];
+const externalApplications = new Map();
 const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url));
 let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
@@ -157,6 +158,15 @@ try {
     } else if (path === '/rest/v1/saved_jobs') {
       if (request.method() === 'POST') saved.push(body);
       data = saved;
+    } else if (path === '/rest/v1/applications') {
+      data = [];
+    } else if (path === '/rest/v1/external_job_applications') {
+      if (request.method() === 'POST') externalApplications.set(body.listing_key, {...body, created_at: new Date().toISOString()});
+      if (request.method() === 'DELETE') {
+        const key = new URL(request.url()).searchParams.get('listing_key');
+        externalApplications.delete(key.slice(3));
+      }
+      data = [...externalApplications.values()];
     } else if (path === '/rest/v1/saved_cpd') {
       if (request.method() === 'POST') savedPrograms.push(body);
       if (request.method() === 'DELETE') savedPrograms.length = 0;
@@ -448,6 +458,24 @@ try {
     assert.ok((await image.getAttribute('src')).includes(photo));
   }
   await page.setViewportSize({width: 390, height: 844});
+  await clinicCard.getByRole('button', {name: 'Mark as applied'}).click();
+  const appliedClinic = clinicCard.getByRole('link', {name: 'Applied · View tracker'});
+  await shown(appliedClinic);
+  await page.reload();
+  await appliedClinic.click();
+  const trackedClinic = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Clinic Nurse', exact: true})});
+  await shown(trackedClinic.getByRole('link', {name: 'Open original listing'}));
+  assert.equal(await trackedClinic.getByRole('link', {name: 'Open original listing'}).getAttribute('href'), 'https://ph.jooble.org/jdp/123');
+  await trackedClinic.getByRole('button', {name: 'Remove from tracker'}).click();
+  await gone(trackedClinic);
+  sourceListings = true;
+  await page.goto(base + '#jobs?search=Pasay');
+  await page.locator('#job-leads').getByRole('button', {name: 'Mark as applied'}).click();
+  await page.locator('#job-leads').getByRole('link', {name: 'Applied · View tracker'}).click();
+  await shown(page.getByRole('heading', {name: 'Nurse I', exact: true}));
+  await page.getByRole('button', {name: 'Remove from tracker'}).click();
+  await shown(page.getByText('No external applications tracked yet.'));
+  sourceListings = false;
   catalogPublished = false;
   await page.goto(base + '#swipe');
   const swipeCard = page.locator('[data-swipe-id]');

@@ -6,7 +6,7 @@ import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc,
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
-import {applicationsPage, employerPage, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
+import {applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
@@ -37,6 +37,7 @@ const state = {
   jobs: [],
   jobLeads: [],
   jooble: null,
+  tracked: null,
   cpd: [],
   saved: [],
   swipeReviewed: new Set(),
@@ -222,6 +223,11 @@ async function jobLeadsQuery() {
 }
 const savedQuery = () => result(table('saved_jobs').select('job_id'));
 const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
+async function externalApplicationsQuery(keysOnly = false) {
+  const query = table('external_job_applications').select(keysOnly ? 'listing_key' : '*');
+  const response = await (keysOnly ? query : query.order('created_at', {ascending: false}));
+  return response.error?.code === 'PGRST205' ? null : result(response);
+}
 const ownCV = () => my('cvs');
 
 async function fetchJooble() {
@@ -279,15 +285,16 @@ async function getPage(page, params, renderId) {
     return cpdPage(visible, cloudReady, {nurse, savedOnly});
   }
   if (page === 'jobs' || nurseHome) {
-    const [jobs, saved, jooble, profile, leads] = cloudReady
+    const [jobs, saved, jooble, profile, leads, trackedRows] = cloudReady
       ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble(),
         nurseHome ? my('profiles', 'id', 'name') : null,
-        jobLeadsQuery()]) : [[], [], null, null, []];
+        jobLeadsQuery(), allowed('nurse') ? externalApplicationsQuery(true) : null]) : [[], [], null, null, [], null];
     const identifiers = saved.map((entry) => entry.job_id);
-    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble, jobLeads: leads});
+    const tracked = trackedRows && new Set(trackedRows.map(({listing_key}) => listing_key));
+    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble, jobLeads: leads, tracked});
     const firstName = profile?.name?.trim().split(/\s+/)[0];
     return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble, {
-      leads,
+      leads, tracked,
       title: nurseHome ? (firstName ? 'Welcome, ' + firstName : 'Nurse Dashboard') : 'Find Jobs',
       list: allowed('nurse') && params.get('list') === 'saved' ? 'saved' : 'all',
     });
@@ -336,7 +343,7 @@ async function getPage(page, params, renderId) {
     return matchesPage(matchJobs(jobs, profile));
   }
   if (page === 'applications') return allowed('nurse')
-    ? applicationsPage(await applicationsQuery()) : accountGate('Applications', 'nurse');
+    ? applicationsPage(...await Promise.all([applicationsQuery(), externalApplicationsQuery()])) : accountGate('Applications', 'nurse');
   if (page === 'alerts') return allowed('nurse')
     ? alertsPage(await result(table('notifications').select('*').order('created_at', {ascending: false})))
     : accountGate('Notifications', 'nurse');
@@ -542,7 +549,7 @@ function clearAccount() {
   state.sidebarMode = '';
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
-  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
+  Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], tracked: null, recovery: false});
 }
 
 async function processPhoto(file) {
@@ -690,8 +697,9 @@ function applyFilter(form) {
   const filters = values(form);
   if (form.dataset.filter === 'jobs') {
     document.getElementById('job-results').innerHTML = jobCards(state.jobs, state.saved, state.jooble, {...filters, hasLeads: !!state.jobLeads.length});
-    document.getElementById('job-leads').innerHTML = jobLeadCards(state.jobLeads, filters);
-    document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, filters);
+    const externalFilters = {...filters, tracked: state.tracked};
+    document.getElementById('job-leads').innerHTML = jobLeadCards(state.jobLeads, externalFilters);
+    document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, externalFilters);
   } else if (form.dataset.filter === 'cpd') {
     document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, {...filters, savedOnly: route()[1].get('list') === 'saved'});
   }
@@ -836,6 +844,19 @@ async function clickAction(target, id) {
     const saved = state.saved.includes(id);
     await result(saved ? table('saved_jobs').delete().eq('job_id', id) : table('saved_jobs').insert({job_id: id}));
     notify(saved ? 'Job removed from saved jobs.' : 'Job saved.');
+  }
+  if (target === 'mark-external-applied') {
+    const source = id.startsWith('jooble:') ? 'jooble' : 'lead';
+    const listings = source === 'jooble' ? state.jooble?.jobs ?? [] : state.jobLeads;
+    const record = listings.map((job) => externalJobRecord(job, source)).find((entry) => entry?.listing_key === id);
+    if (!record) throw new Error('This listing is no longer available.');
+    const {error} = await table('external_job_applications').insert(record);
+    if (error && error.code !== '23505') throw new Error(error.message);
+    notify('Application marked in your tracker.');
+  }
+  if (target === 'remove-external-applied') {
+    await result(table('external_job_applications').delete().eq('listing_key', id));
+    notify('Application removed from your tracker.');
   }
   if (target.startsWith('swipe-')) {
     const member = state.member;
