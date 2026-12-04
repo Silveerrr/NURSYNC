@@ -5,7 +5,7 @@ import {adminPage} from './admin.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
-import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
+import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
 import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
@@ -19,8 +19,9 @@ const hasShare = currentUrl.searchParams.has('cv') || currentUrl.searchParams.ha
 const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'confirm-email']);
 const routes = new Set([
   'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
-  'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
+  'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'cpd-swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
 ]);
+const swipeRoutes = new Set(['swipe', 'cpd-swipe']);
 const primary = [
   ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
   ['cpd', 'CPD Finder'], ['career', 'Career Hub'], ['faq', 'FAQ'], ['contact', 'Contact Us'],
@@ -37,6 +38,7 @@ const state = {
   cpd: [],
   saved: [],
   swipeReviewed: new Set(),
+  cpdReviewed: new Set(),
   cv: null,
   profile: null,
   cardOperation: null,
@@ -142,7 +144,7 @@ function shell(page, content) {
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
       </header>
-      <main id="main" class="content${['swipe', 'cpd'].includes(page) ? ' ' + page + '-content' : ''}" tabindex="-1">
+      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
           <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>
@@ -249,10 +251,20 @@ async function getPage(page, params, renderId) {
     const tickets = allowed() ? await result(table('tickets').select('*').eq('member_id', state.session.user.id).order('created_at', {ascending: false})) : [];
     return contactPage(member, tickets, params, cloudReady);
   }
-  if (page === 'cpd') {
-    const entries = cloudReady ? await result(table('cpd_listings').select('*').eq('published', true).order('start_date')) : [];
-    if (escapePage(page, renderId)) state.cpd = entries;
-    return cpdPage(entries, cloudReady);
+  if (page === 'cpd' || page === 'cpd-swipe') {
+    const savedOnly = params.get('list') === 'saved' && page === 'cpd';
+    const swiping = page === 'cpd-swipe';
+    const nurse = allowed('nurse');
+    if ((swiping || savedOnly) && !nurse) return accountGate(swiping ? 'Swipe CPD' : 'Saved CPD Programs', 'nurse');
+    const [entries, bookmarks] = await Promise.all([
+      cloudReady ? result(table('cpd_listings').select('*').eq('published', true).order('start_date')) : [],
+      swiping || savedOnly ? result(table('saved_cpd').select('cpd_id')) : [],
+    ]);
+    const saved = bookmarks.map(({cpd_id}) => cpd_id);
+    if (swiping) return cpdSwipePage(entries, saved, state.cpdReviewed);
+    const visible = savedOnly ? entries.filter(({id}) => saved.includes(id)) : entries;
+    if (escapePage(page, renderId)) state.cpd = visible;
+    return cpdPage(visible, cloudReady, {nurse, savedOnly});
   }
   if (page === 'jobs' || nurseHome) {
     const [jobs, saved, jooble, profile] = cloudReady
@@ -491,6 +503,7 @@ async function updateAuth(action, form, data) {
 
 function clearAccount() {
   state.swipeReviewed.clear();
+  state.cpdReviewed.clear();
   Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
 }
 
@@ -631,7 +644,7 @@ function applyFilter(form) {
     document.getElementById('job-results').innerHTML = jobCards(state.jobs, state.saved, state.jooble, filters);
     document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, filters);
   } else if (form.dataset.filter === 'cpd') {
-    document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, filters);
+    document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, {...filters, savedOnly: route()[1].get('list') === 'saved'});
   }
 }
 
@@ -755,16 +768,22 @@ async function clickAction(target, id) {
   }
   if (target.startsWith('swipe-')) {
     const member = state.member;
-    if (member?.role !== 'nurse' || member.suspended || route()[0] !== 'swipe') return;
-    if (target === 'swipe-reset') state.swipeReviewed.clear();
+    const [page] = route();
+    if (member?.role !== 'nurse' || member.suspended || !swipeRoutes.has(page)) return;
+    const cpd = page === 'cpd-swipe';
+    const reviewed = cpd ? state.cpdReviewed : state.swipeReviewed;
+    const noun = cpd ? 'program' : 'job';
+    if (target === 'swipe-reset') reviewed.clear();
     else {
       if (id !== root.querySelector('[data-swipe-id]')?.dataset.swipeId) return;
       if (target === 'swipe-save' && isToken(id)) {
-        const {error} = await table('saved_jobs').insert({job_id: id});
+        const {error} = await (cpd ? table('saved_cpd').insert({cpd_id: id}) : table('saved_jobs').insert({job_id: id}));
         if (error && error.code !== '23505') throw new Error(error.message);
-        notify('Job saved.');
-      } else if (target === 'swipe-save') notify('Sample job reviewed.');
-      if (state.session?.user.id === member.id && route()[0] === 'swipe') state.swipeReviewed.add(id);
+        notify(cpd ? 'CPD program saved.' : 'Job saved.');
+      } else {
+        if (target === 'swipe-save') notify(`Sample ${noun} reviewed.`);
+        if (state.session?.user.id === member.id && route()[0] === page) reviewed.add(id);
+      }
     }
   }
   if (target === 'withdraw') {
@@ -782,6 +801,10 @@ async function clickAction(target, id) {
     if (!window.confirm('Remove this CPD listing?')) return;
     await result(table('cpd_listings').delete().eq('id', id));
     notify('CPD listing removed.');
+  }
+  if (target === 'remove-saved-cpd') {
+    await result(table('saved_cpd').delete().eq('cpd_id', id));
+    notify('CPD program removed from saved.');
   }
   if (target === 'activate-card') {
     await rpc('set_nfc_card', {action: 'activate'});
@@ -803,7 +826,7 @@ function setMobileMenu(open, restoreFocus = false) {
   if (restoreFocus) toggle.focus({preventScroll: true});
 }
 
-function bindJobSwipe(container) {
+function bindSwipeCards(container) {
   let drag;
   container.addEventListener('pointerdown', (event) => {
     const card = event.target.closest('[data-swipe-id]');
@@ -871,7 +894,7 @@ async function handleClick(event) {
 async function initialize() {
   if (hasShare) return initializeShared();
   playIntro();
-  bindJobSwipe(root);
+  bindSwipeCards(root);
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleInput);

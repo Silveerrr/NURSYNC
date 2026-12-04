@@ -21,6 +21,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const publication = await readFile(new URL('../supabase/migrations/202612010002_realtime.sql', import.meta.url), 'utf8');
   await db.exec(publication);
   await db.exec(publication);
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040001_saved_cpd.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -33,7 +34,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'jobs', 'members', 'notifications', 'profiles', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -171,6 +172,10 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await query("select public.open_ticket('guest+nfctest@example.test','Report a problem','NFC help','The card link needs review.')");
     await who('admin');
     const {id} = await addCourse();
+    const saveProgram = () => query('insert into public.saved_cpd (cpd_id) values ($1)', id);
+    await who('nurse');
+    await assert.rejects(saveProgram(), /row-level security/);
+    await who('admin');
     await assert.rejects(query('update public.cpd_listings set published=true where id=$1', id), /check constraint/);
     await query("update public.cpd_listings set published=true, units=3, accreditation='TEST-CPD' where id=$1", id);
     await query("update public.tickets set reply='Please send the vacancy details.',status='in_progress' where id=$1", ticket);
@@ -179,8 +184,18 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.deepEqual(await rows('select * from public.tickets'), []);
     await who('nurse');
     assert.equal((await one('select reply from public.tickets')).reply, 'Please send the vacancy details.');
+    await saveProgram();
+    assert.equal((await one('select cpd_id from public.saved_cpd')).cpd_id, id);
+    await who('stranger');
+    assert.deepEqual(await rows('select * from public.saved_cpd'), []);
+    await query('delete from public.saved_cpd where cpd_id=$1', id);
+    await who('employer');
+    await assert.rejects(saveProgram(), /row-level security/);
     await who();
+    await assert.rejects(query('select * from public.saved_cpd'), /permission denied/);
     assert.equal(Number((await one('select units from public.cpd_listings')).units), 3);
+    await who('nurse');
+    assert.equal((await one('select cpd_id from public.saved_cpd')).cpd_id, id);
   });
 
   await t.test('Suspension and account deletion remove access to cloud records', async () => {
@@ -201,6 +216,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.equal(await share(share_id), null);
     await db.exec('reset role');
     assert.equal((await one('select count(*)::int as count from public.applications')).count, 0);
+    assert.equal((await one('select count(*)::int as count from public.saved_cpd')).count, 0);
     assert.equal((await one('select count(*)::int as count from public.tickets')).count, 1);
   });
 });

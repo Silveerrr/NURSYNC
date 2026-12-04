@@ -139,4 +139,4 @@ npm.cmd run test:browser
 npm.cmd run build
 ```
 
-The database test loads both migrations into embedded Postgres and checks ownership, permission grants, CV and card revocation, employer verification, applications, interview notifications, CPD, support, account deletion, and the Realtime publication. The browser check uses installed Edge or Chromium and local API fixtures. Set `NURSYNC_BROWSER_PATH` if the browser is in a custom location. Auth email delivery, the hosted Supabase endpoints and live replication, and a physical NFC tap require the live pilot.
+The database test loads the Supabase migrations into embedded Postgres and checks ownership, permission grants, CV and card revocation, employer verification, applications, interview notifications, CPD, support, account deletion, and the Realtime publication. The browser check uses installed Edge or Chromium and local API fixtures. Set `NURSYNC_BROWSER_PATH` if the browser is in a custom location. Auth email delivery, the hosted Supabase endpoints and live replication, and a physical NFC tap require the live pilot.

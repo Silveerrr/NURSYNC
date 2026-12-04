@@ -2,6 +2,7 @@ import {applicationStatuses, dateLabel, nextApplicationStatuses, safeUrl} from '
 import {cvDocument} from './resume.js';
 import {sampleJobs} from './catalog-examples.js';
 import {jobPhoto} from './listing-photos.js';
+import {swipeDeck} from './swipe.js';
 import {action, badge, checkbox, empty, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
 const markets = ['Philippines', 'International'];
@@ -93,29 +94,13 @@ export function jobPage(job, member, application, cv, saved) {
 }
 
 export function swipePage(jobs, saved, reviewed) {
-  const sample = jobs.length === 0;
-  const queue = sample ? sampleJobs.map((job, index) => ({...job, id: 'sample-' + index})) : jobs;
-  const remaining = queue.filter((job) => !reviewed.has(job.id) && !saved.includes(job.id));
-  const job = remaining[0];
-  return `<section class="swipe-deck" aria-labelledby="swipe-title">
-    <header class="swipe-header">
-      <div><h1 id="swipe-title" tabindex="-1">Swipe Jobs</h1>
-        ${job ? `<p class="muted swipe-count">${remaining.length}${sample ? ' sample' : ''} ${remaining.length === 1 ? 'job' : 'jobs'} to review</p>` : ''}
-      </div>
-      ${nav('jobs', 'Browse all jobs', 'outline')}
-    </header>
-      ${job ? `<div class="swipe-stage" role="group" aria-label="Swipe left to skip or right to save a vacancy">
-        <div class="swipe-card" data-swipe-id="${html(job.id)}">${vacancyCard(job, false, null, sample, queue.indexOf(job))}
-          <span class="swipe-feedback swipe-feedback-left" aria-hidden="true">Skip</span>
-          <span class="swipe-feedback swipe-feedback-right" aria-hidden="true">Save</span>
-        </div>
-        <div class="swipe-actions">
-          ${action('swipe-skip', '← Skip', job.id, 'outline')}
-          ${action('swipe-save', 'Save →', job.id)}
-        </div></div>` : `<section class="card">${empty(sample ? 'You’ve reviewed the sample jobs.' : 'You’re caught up on new vacancies.')}
-          <div class="actions">${reviewed.size ? action('swipe-reset', 'Review skipped jobs', '', 'outline') : ''}
-          ${nav('jobs?list=saved', 'View saved jobs', 'secondary')}</div></section>`}
-    </section>`;
+  return swipeDeck({
+    title: 'Swipe Jobs', noun: 'job', entries: jobs, samples: sampleJobs, saved, reviewed,
+    browseLink: nav('jobs', 'Browse all jobs', 'outline'),
+    savedLink: nav('jobs?list=saved', 'View saved jobs', 'secondary'),
+    renderCard: (job, sample, index) => vacancyCard(job, false, null, sample, index),
+    caughtUp: 'You’re caught up on new vacancies.',
+  });
 }
 
 export function matchesPage(matches) {

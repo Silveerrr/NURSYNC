@@ -4,7 +4,8 @@ const pageTables = {
   swipe: ['jobs', 'saved_jobs'],
   job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
   matching: ['jobs', 'profiles'],
-  cpd: ['cpd_listings'],
+  cpd: ['cpd_listings', 'saved_cpd'],
+  'cpd-swipe': ['cpd_listings', 'saved_cpd'],
   cv: ['cvs', 'profiles'],
   nfc: ['cvs'],
   profile: ['profiles'],
@@ -16,8 +17,8 @@ const pageTables = {
   admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
 };
 const publicTables = new Set(['jobs', 'cpd_listings']);
-const nurseTables = new Set(['cvs', 'saved_jobs', 'notifications']);
-const nurseColumns = {saved_jobs: 'nurse_id', applications: 'nurse_id', notifications: 'nurse_id'};
+const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'notifications']);
+const nurseColumns = {saved_jobs: 'nurse_id', saved_cpd: 'nurse_id', applications: 'nurse_id', notifications: 'nurse_id'};
 
 export function pageBindings(page, member) {
   if (!Object.hasOwn(pageTables, page)) return [];

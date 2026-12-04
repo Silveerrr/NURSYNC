@@ -4,6 +4,7 @@ import {sampleCourses} from './catalog-examples.js';
 import {coursePhoto} from './listing-photos.js';
 import {faq, guides, prcPrograms} from './content.js';
 import {dateLabel, safeUrl, ticketCategories} from './model.js';
+import {swipeDeck} from './swipe.js';
 import {action, badge, checkbox, credentials, emailField, empty, external, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
 export function home(member) {
@@ -120,30 +121,53 @@ export function legalPage(page) {
   </article>`;
 }
 
-export function cpdList(list, {search = '', mode = ''} = {}) {
-  const samples = !list.length;
+export function cpdList(list, {search = '', mode = '', savedOnly = false} = {}) {
+  const samples = !savedOnly && !list.length;
   const query = search.toLowerCase();
   const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider].join(' ').toLowerCase().includes(query)
     && (!mode || course.mode === mode));
   const intro = samples ? '<p class="notice cpd-sample-note">Sample programs offer no registration or CPD credit.</p>' : '';
-  return intro + (courses.length ? `<div class="catalog-grid">` + courses.map((course) => `<article class="card listing catalog-card">
-    ${coursePhoto(course.title)}<div class="catalog-card-body"><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
-      <div class="chips">${samples ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}${samples ? '' : badge(course.units + ' CPD units')}</div>
-      ${samples ? `<p>${html(course.duration)}</p><p>${html(course.description)}</p>`
-        : `<p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>`}
-    ${!samples && safeUrl(course.registration_url) ? `<div class="catalog-card-action">${external(safeUrl(course.registration_url), 'Register with provider')}</div>` : ''}
-    </div>
-  </article>`).join('') + '</div>' : empty(samples ? 'No sample programs match your search.' : 'No CPD listings match your search.'));
+  return intro + (courses.length ? `<div class="catalog-grid">${courses.map((course) => cpdCard(course, samples, savedOnly)).join('')}</div>`
+    : empty(savedOnly ? (list.length ? 'No saved programs match your search.' : 'You have no saved CPD programs.')
+      : samples ? 'No sample programs match your search.' : 'No CPD listings match your search.'));
 }
 
-export function cpdPage(list, ready) {
+function cpdCard(course, sample, canRemove = false) {
+  const registration = safeUrl(course.registration_url);
+  return `<article class="card listing catalog-card">
+    ${coursePhoto(course.title)}<div class="catalog-card-body"><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
+      <div class="chips">${sample ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}${sample ? '' : badge(course.units + ' CPD units')}</div>
+      ${sample ? `<p>${html(course.duration)}</p><p>${html(course.description)}</p>`
+        : `<p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>`}
+      ${!sample && (registration || canRemove) ? `<div class="actions catalog-card-action">
+        ${registration ? external(registration, 'Register with provider') : ''}
+        ${canRemove ? action('remove-saved-cpd', 'Remove from saved', course.id, 'outline') : ''}
+      </div>` : ''}
+    </div>
+  </article>`;
+}
+
+export function cpdSwipePage(list, saved, reviewed) {
+  return swipeDeck({
+    title: 'Swipe CPD', noun: 'program', entries: list, samples: sampleCourses, saved, reviewed,
+    browseLink: nav('cpd', 'Browse programs', 'outline'),
+    savedLink: nav('cpd?list=saved', 'View saved programs', 'secondary'),
+    renderCard: (course, sample) => cpdCard(course, sample),
+  });
+}
+
+export function cpdPage(list, ready, {nurse, savedOnly}) {
+  const links = savedOnly ? nav('cpd', 'Browse programs', 'outline')
+    : nav('cpd-swipe', 'Swipe programs') + (nurse ? nav('cpd?list=saved', 'Saved programs', 'outline') : '');
+  const title = savedOnly ? 'Saved CPD Programs' : 'CPD Finder';
   return `<div class="cpd-catalog">
-    <div class="catalog-banner cpd-banner">${heading('CPD Finder', 'Find nursing seminars, webinars, and training.')}</div>
+    <div class="catalog-banner cpd-banner">${heading(title, 'Find nursing seminars, webinars, and training.',
+      `<div class="actions cpd-view-links">${links}</div>`)}</div>
     <section class="card cpd-tools"><p>Verify accreditation and units in ${external(prcPrograms, 'PRC CPDAS')} before registering.</p>
       ${ready ? '' : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
       <form class="filters" data-filter="cpd">${field('search', 'Title or provider', '', {type: 'search'})}
         ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid'])}</form>
-    </section><div id="cpd-results">${cpdList(list)}</div>
+    </section><div id="cpd-results">${cpdList(list, {savedOnly})}</div>
   </div>`;
 }
 

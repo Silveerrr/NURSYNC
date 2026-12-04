@@ -26,6 +26,7 @@ const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, 
 const days = new Date().toISOString().slice(0, 10);
 const alerts = [];
 const saved = [];
+const savedPrograms = [];
 const photo = 'data:image/jpeg;base64,' + (await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url))).toString('base64');
 let catalogPublished = true;
 
@@ -137,6 +138,10 @@ try {
     } else if (path === '/rest/v1/saved_jobs') {
       if (request.method() === 'POST') saved.push(body);
       data = saved;
+    } else if (path === '/rest/v1/saved_cpd') {
+      if (request.method() === 'POST') savedPrograms.push(body);
+      if (request.method() === 'DELETE') savedPrograms.length = 0;
+      data = savedPrograms;
     } else if (path === '/rest/v1/tickets') {
       data = [];
     } else if (path === '/rest/v1/notifications') {
@@ -322,6 +327,26 @@ try {
   await shown(page.getByText(/2 of 2 listed criteria met/));
   await page.getByRole('link', {name: 'CPD Finder', exact: true}).click();
   await shown(page.getByRole('link', {name: 'Register with provider'}));
+  await page.setViewportSize({width: 390, height: 844});
+  await page.getByRole('link', {name: 'Swipe programs'}).click();
+  await shown(swipeCard.getByRole('heading', {name: 'Patient Safety', exact: true}));
+  assert.equal(await swipeCard.getByRole('link', {name: 'Register with provider'}).getAttribute('href'), 'https://example.test/registration');
+  await swipe(-90);
+  await shown(page.getByText('You’re caught up on new programs.'));
+  assert.equal(savedPrograms.length, 0);
+  await page.getByRole('button', {name: 'Review skipped programs'}).click();
+  await shown(swipeCard);
+  await swipe(90);
+  await shown(page.getByText('You’re caught up on new programs.'));
+  assert.deepEqual(savedPrograms, [{cpd_id: shareId}]);
+  await page.getByRole('link', {name: 'View saved programs'}).click();
+  await page.reload();
+  await shown(page.getByRole('link', {name: 'Register with provider'}));
+  await page.getByRole('button', {name: 'Remove from saved'}).click();
+  await shown(page.getByText('You have no saved CPD programs.'));
+  assert.equal(savedPrograms.length, 0);
+  await page.getByRole('link', {name: 'Browse programs', exact: true}).click();
+  await page.setViewportSize({width: 1280, height: 720});
   await page.getByLabel('Delivery format').selectOption('Hybrid');
   await shown(page.getByText('No CPD listings match your search.'));
   await page.getByRole('link', {name: 'Notifications', exact: true}).click();
@@ -440,7 +465,7 @@ try {
   await shown(visitor.getByText('Password updated.'));
   assert.ok(authEvents.some((event) => event.path === '/auth/v1/user' && event.body.password === 'reset-password-for-test'));
   assert.deepEqual(errors, []);
-  console.log('Edge passed the logo intro, job swipes, profile photos in PDFs, live notifications, CV sharing, QR export, simulated NFC writing, and phone navigation with local fixtures.');
+  console.log('Edge passed the logo intro, job and CPD swipes, saved programs, profile photos in PDFs, live notifications, CV sharing, QR export, simulated NFC writing, and phone navigation with local fixtures.');
 } finally {
   await browser?.close();
   await server.close();
