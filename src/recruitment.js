@@ -54,7 +54,7 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
 
 export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all'} = {}) {
   return `<div class="catalog-banner jobs-banner">${heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
-    nurse ? nav('swipe', 'Swipe jobs') + nav('matching', 'Job recommendations', 'secondary') : '')}</div>`
+    nurse ? `<div class="actions">${nav('swipe', 'Swipe jobs')}${nav('matching', 'Job recommendations', 'secondary')}</div>` : '')}</div>`
     + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
     + `<form class="job-board" data-filter="jobs">
       <section class="card filters job-board-filters" aria-label="Job filters">

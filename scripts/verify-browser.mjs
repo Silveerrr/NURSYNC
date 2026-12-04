@@ -421,6 +421,11 @@ try {
   await page.getByLabel('Location filter').selectOption('International');
   await shown(page.getByText('No jobs match your search.'));
   await gone(page.getByRole('heading', {name: 'Nursing jobs from Jooble'}));
+  const jobActions = page.locator('.jobs-banner .actions');
+  assert.deepEqual(await jobActions.evaluate((group) => {
+    const [swipe, recommendations] = [...group.children].map((link) => link.getBoundingClientRect());
+    return {aligned: swipe.top === recommendations.top, close: recommendations.left - swipe.right < 16};
+  }), {aligned: true, close: true});
   await page.getByRole('link', {name: 'Job recommendations'}).click();
   await shown(page.getByText(/2 of 2 listed criteria met/));
   await openSidebar.click();
