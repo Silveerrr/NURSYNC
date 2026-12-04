@@ -35,6 +35,11 @@ const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', impo
 let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
 let sourceListings = false;
+let adminMode = false;
+const adminAccounts = Array.from({length: 12}, (_, index) => ({
+  id: '40000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+  role: 'nurse', created_at: days, nurseName: 'Test Nurse ' + (index + 1),
+}));
 
 Object.assign(process.env, {
   VITE_SUPABASE_URL: projectUrl,
@@ -122,7 +127,10 @@ try {
       else if (path === '/auth/v1/token' || path === '/auth/v1/verify') data = authSession;
       else throw new Error('Unexpected auth request ' + path);
     } else if (path === '/rest/v1/members') {
-      data = [{id, role: 'nurse', notify_applications: true}];
+      data = new URL(request.url()).searchParams.get('role') === 'neq.admin' ? adminAccounts
+        : [{id, role: adminMode ? 'admin' : 'nurse', notify_applications: true}];
+    } else if (path === '/rest/v1/rpc/admin_nurse_names') {
+      data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
     } else if (path === '/rest/v1/profiles') {
       if (request.method() === 'PATCH' && Object.hasOwn(body, 'photo')) photo = body.photo;
       data = [{id, name: 'Ada Cruz, RN', photo, data: {skills: 'BLS, Triage', years: 3}}];
@@ -148,7 +156,7 @@ try {
         ...(body.from_card && cv.share_card_photo ? {photo} : {}),
       } : null;
     } else if (path === '/rest/v1/jobs') {
-      data = catalogPublished ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
+      data = catalogPublished && !adminMode ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
         market: 'Philippines', skills: ['BLS'], min_years: 2}] : [];
     } else if (path === '/rest/v1/job_leads') {
       data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
@@ -753,6 +761,29 @@ try {
   await visitor.getByRole('button', {name: 'Set a new password'}).click();
   await shown(visitor.getByText('Password updated.'));
   assert.ok(authEvents.some((event) => event.path === '/auth/v1/user' && event.body.password === 'reset-password-for-test'));
+
+  adminMode = true;
+  await page.setViewportSize({width: 1600, height: 900});
+  await page.goto(base + '#admin');
+  await shown(page.getByRole('heading', {name: 'Admin Dashboard'}));
+  const accounts = page.getByRole('region', {name: 'Accounts', exact: true});
+  const inquiries = page.getByRole('region', {name: 'Inquiries and reports'});
+  const cpdAdmin = page.getByRole('region', {name: 'Manage CPD listings'});
+  const accountRows = accounts.locator('summary');
+  assert.equal(await accountRows.count(), 12);
+  assert.ok((await accountRows.nth(1).boundingBox()).x > (await accountRows.nth(0).boundingBox()).x);
+  assert.ok((await inquiries.boundingBox()).y < (await accountRows.last().boundingBox()).y);
+  assert.ok((await cpdAdmin.boundingBox()).width > 1400);
+  await cpdAdmin.getByText('Add a CPD listing', {exact: true}).click();
+  const cpdForm = cpdAdmin.locator('details[open] form');
+  const cpdTitle = cpdForm.getByLabel('Program title');
+  const cpdProvider = cpdForm.getByLabel('Provider', {exact: true});
+  assert.ok((await cpdProvider.boundingBox()).x > (await cpdTitle.boundingBox()).x);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height: 780});
+    assert.ok((await cpdProvider.boundingBox()).y > (await cpdTitle.boundingBox()).y);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
   assert.deepEqual(errors, []);
   console.log('Edge passed the logo intro, job and CPD swipes, saved programs, profile photos in PDFs, live notifications, CV sharing, QR export, simulated NFC writing, and phone navigation with local fixtures.');
 } finally {

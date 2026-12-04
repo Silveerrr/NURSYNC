@@ -75,11 +75,21 @@ function ticketCard(ticket) {
 
 export function adminPage(members, jobs, cpd, tickets) {
   return heading('Admin Dashboard', 'Verify employers, review jobs, maintain CPD listings, and handle support reports.')
-    + `<div class="work-grid">
-      <section class="card"><h2>Accounts</h2>${members.length ? members.map(memberCard).join('') : empty('No member accounts yet.')}</section>
-      <section class="card"><h2>Vacancy moderation</h2>${jobs.length ? jobs.map(reviewCard).join('') : empty('No pending or published vacancies.')}</section>
-      <section class="card"><h2>Manage CPD listings</h2><details class="row"><summary>Add a CPD listing</summary>${cpdForm()}</details>
-      ${cpd.map((course) => `<details class="row"><summary>${html(course.title)} · ${course.published ? 'Published' : 'Draft'}</summary>${cpdForm(course)}</details>`).join('')}</section>
-      <section class="card"><h2>Inquiries and reports</h2>${tickets.length ? tickets.map(ticketCard).join('') : empty('The support queue is empty.')}</section>
+    + `<div class="admin-grid">
+      <section class="card" aria-labelledby="admin-accounts"><h2 id="admin-accounts">Accounts</h2>
+        ${members.length ? `<div class="admin-accounts">${members.map(memberCard).join('')}</div>` : empty('No member accounts yet.')}
+      </section>
+      <div class="admin-queues">
+        <section class="card" aria-labelledby="admin-vacancies"><h2 id="admin-vacancies">Vacancy moderation</h2>
+          ${jobs.length ? jobs.map(reviewCard).join('') : empty('No pending or published vacancies.')}
+        </section>
+        <section class="card" aria-labelledby="admin-inquiries"><h2 id="admin-inquiries">Inquiries and reports</h2>
+          ${tickets.length ? tickets.map(ticketCard).join('') : empty('The support queue is empty.')}
+        </section>
+      </div>
+      <section class="card admin-cpd" aria-labelledby="admin-cpd"><h2 id="admin-cpd">Manage CPD listings</h2>
+        <details class="row"><summary>Add a CPD listing</summary>${cpdForm()}</details>
+        <div class="admin-cpd-list">${cpd.map((course) => `<details class="row"><summary>${html(course.title)} · ${course.published ? 'Published' : 'Draft'}</summary>${cpdForm(course)}</details>`).join('')}</div>
+      </section>
     </div>`;
 }

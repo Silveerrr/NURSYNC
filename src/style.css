@@ -253,7 +253,30 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .public-preview { grid-column: 1 / -1; }
 .qr { display: grid; gap: .55rem; justify-items: start; margin-top: 1rem; }
 .qr img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: .45rem; }
-.cv-content { max-width: 1760px; padding-inline: clamp(1rem, 2.4vw, 2.75rem); }
+.cv-content, .admin-content { max-width: 1760px; padding-inline: clamp(1rem, 2.4vw, 2.75rem); }
+.admin-grid, .admin-queues { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; }
+.admin-grid { align-items: start; }
+.admin-grid .card { margin: 0; }
+.admin-accounts, .admin-cpd-list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.1rem; align-items: start; }
+.admin-cpd { grid-column: 1 / -1; }
+.admin-grid .row { margin: 0; padding-top: 0; min-width: 0; }
+.admin-grid .row > summary { min-height: 44px; padding-block: .6rem; }
+.admin-grid .row[open] { padding-bottom: .75rem; }
+.admin-grid .row[open] > summary { margin-bottom: 0; }
+.admin-accounts > .row[open], .admin-cpd-list > .row[open] { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .admin-cpd-list, .admin-cpd form[data-form="cpd-listing"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-cpd form[data-form="cpd-listing"] { display: grid; gap: .75rem 1rem; }
+  .admin-cpd form[data-form="cpd-listing"] > .field { margin: 0; }
+  .admin-cpd form[data-form="cpd-listing"] > :is(.field:has(textarea), .actions, .check) { grid-column: 1 / -1; }
+}
+@media (min-width: 901px) {
+  .admin-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (min-width: 1150px) {
+  .admin-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-cpd-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .work-grid.cv-grid { grid-template-columns: minmax(0, 1fr); }
 .cv-template-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .9rem; }
 .cv-template-tools .field { flex: 1 1 12rem; margin: 0; }
