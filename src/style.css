@@ -376,12 +376,13 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .job-board-filters .field { min-width: min(100%, 8rem); }
 .job-board-filters .field:first-child { flex-basis: 16rem; }
 .job-board-filters .button { min-height: 44px; }
-.job-board-results #job-results, .job-board-results #jooble-results section { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.job-board-results #jooble-results h2, .job-board-results .empty, .job-board-results .notice { grid-column: 1 / -1; }
+.job-board-results #job-results, .job-board-results :is(#jooble-results, #job-leads) section { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.job-board-results :is(#jooble-results, #job-leads) h2, .job-leads-note, .job-board-results .empty, .job-board-results .notice { grid-column: 1 / -1; }
+.job-leads-note { margin: -.75rem 0 0; }
 .job-board-results .notice { margin: 0; }
 .catalog-grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .catalog-grid .card { margin: 0; }
-.job-board-results #jooble-results section { margin-top: 1rem; }
+.job-board-results :is(#jooble-results, #job-leads) section { margin-top: 1rem; }
 .job-board-results .listing { display: flex; flex-direction: column; margin: 0; overflow-wrap: anywhere; }
 .card.catalog-card { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; align-items: stretch; }
 .catalog-card-photo {
@@ -463,5 +464,5 @@ textarea { min-height: 6.2rem; resize: vertical; }
   .job-board-filters .field:first-child { flex-basis: 100%; }
 }
 @media (max-width: 560px) {
-  .job-board-results #job-results, .job-board-results #jooble-results section { grid-template-columns: minmax(0, 1fr); }
+  .job-board-results #job-results, .job-board-results :is(#jooble-results, #job-leads) section { grid-template-columns: minmax(0, 1fr); }
 }

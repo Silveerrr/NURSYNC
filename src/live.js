@@ -1,6 +1,6 @@
 const pageTables = {
   home: [],
-  jobs: ['jobs', 'saved_jobs'],
+  jobs: ['jobs', 'job_leads', 'saved_jobs'],
   swipe: ['jobs', 'saved_jobs'],
   job: ['jobs', 'saved_jobs', 'applications', 'cvs'],
   matching: ['jobs', 'profiles'],
@@ -16,7 +16,7 @@ const pageTables = {
   employer: ['jobs', 'applications'],
   admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
 };
-const publicTables = new Set(['jobs', 'cpd_listings']);
+const publicTables = new Set(['jobs', 'job_leads', 'cpd_listings']);
 const nurseTables = new Set(['cvs', 'saved_jobs', 'saved_cpd', 'notifications']);
 const nurseColumns = {saved_jobs: 'nurse_id', saved_cpd: 'nurse_id', applications: 'nurse_id', notifications: 'nurse_id'};
 

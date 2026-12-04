@@ -110,6 +110,10 @@ export function matchJobs(jobs, profile) {
   }).filter(({met}) => met > 0).sort((a, b) => b.met / b.total - a.met / a.total || b.met - a.met);
 }
 
+export function manilaDate() {
+  return new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+}
+
 export function dateLabel(value, time = false) {
   if (!value) return '';
   const date = new Date(time ? value : value.slice(0, 10) + 'T00:00:00+08:00');

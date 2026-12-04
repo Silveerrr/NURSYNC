@@ -1,4 +1,4 @@
-import {applicationStatuses, dateLabel, nextApplicationStatuses, safeUrl} from './model.js';
+import {applicationStatuses, dateLabel, manilaDate, nextApplicationStatuses, safeUrl} from './model.js';
 import {cvDocument} from './resume.js';
 import {sampleJobs} from './catalog-examples.js';
 import {jobPhoto} from './listing-photos.js';
@@ -12,8 +12,8 @@ const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
 const interview = (item) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
   <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p></div>` : '';
 
-export function jobCards(jobs, saved, jooble, {search = '', market = '', list = ''} = {}) {
-  const usingSamples = !jobs.length && !jooble?.jobs?.length && list !== 'saved';
+export function jobCards(jobs, saved, jooble, {search = '', market = '', list = '', hasLeads = false} = {}) {
+  const usingSamples = !jobs.length && !jooble?.jobs?.length && (!hasLeads || market === 'International') && list !== 'saved';
   const query = search.toLowerCase();
   const matches = (usingSamples ? sampleJobs : jobs).filter((entry) =>
     [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
@@ -52,7 +52,34 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
         : empty('No Jooble jobs match your search.')}</section>`;
 }
 
-export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all'} = {}) {
+export function jobLeadCards(leads, {search = '', market = '', list = ''} = {}) {
+  if (!leads.length || market === 'International' || list === 'saved') return '';
+  const today = manilaDate();
+  const expired = (lead) => lead.deadline && lead.deadline < today;
+  const query = search.toLowerCase();
+  const matches = leads.filter((lead) => [lead.title, lead.company, lead.location, lead.qualifications, lead.description]
+    .join(' ').toLowerCase().includes(query)).sort((a, b) => Number(Boolean(expired(a))) - Number(Boolean(expired(b))));
+  if (!matches.length) return '';
+  return `<section aria-labelledby="job-leads-title"><h2 id="job-leads-title">Nursing job leads</h2>
+    <p class="muted job-leads-note">Check availability and apply through the employer or listing site.</p>
+    ${matches.map((lead, index) => {
+      const source = safeUrl(lead.source_url);
+      const alternate = safeUrl(lead.alternate_url);
+      return `<article class="card listing catalog-card">${jobPhoto(lead.title, index)}
+        <div class="catalog-card-body"><h3>${html(lead.title)}</h3>
+          <p>${[lead.company, lead.location, lead.work_type, lead.salary].filter(Boolean).map(html).join(' · ')}</p>
+          ${lead.deadline ? `<p>${expired(lead) ? badge('Deadline passed') : 'Apply by'} ${dateLabel(lead.deadline)}</p>` : ''}
+          <details><summary>Qualifications and details</summary><p>${html(lead.qualifications)}</p><p>${html(lead.description)}</p></details>
+          <div class="actions catalog-card-action">
+            ${source ? `<a class="button outline" href="${html(source)}" target="_blank" rel="noopener noreferrer">${lead.search_link ? 'Search source listings' : 'View source listing'}</a>` : ''}
+            ${alternate ? `<a class="button outline" href="${html(alternate)}" target="_blank" rel="noopener noreferrer">Alternate listing</a>` : ''}
+          </div>
+        </div></article>`;
+    }).join('')}
+  </section>`;
+}
+
+export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs', list = 'all', leads = []} = {}) {
   return `<div class="catalog-banner jobs-banner">${heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
     nurse ? `<div class="actions">${nav('swipe', 'Swipe jobs')}${nav('matching', 'Job recommendations', 'secondary')}</div>` : '')}</div>`
     + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
@@ -64,7 +91,8 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
         <button class="button outline" type="reset">Reset</button>
       </section>
       <div class="job-board-results" aria-label="Job results">
-        <div id="job-results">${jobCards(jobs, saved, jooble, {list})}</div>
+        <div id="job-results">${jobCards(jobs, saved, jooble, {list, hasLeads: !!leads.length})}</div>
+        <div id="job-leads">${jobLeadCards(leads, {list})}</div>
         <div id="jooble-results">${joobleCards(jooble, {list})}</div>
       </div>
     </form>`;

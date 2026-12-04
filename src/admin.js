@@ -36,17 +36,21 @@ function reviewCard(job) {
 }
 
 function cpdForm(course = {}) {
-  return `<form data-form="cpd-listing" data-id="${course.id ?? ''}">
+  return `<form data-form="cpd-listing" data-id="${course.id ?? ''}" data-source-listing="${!!course.source_listing}">
     ${field('title', 'Program title', course.title, {required: true, max: 200})}
     ${field('provider', 'Provider', course.provider, {required: true, max: 200})}
-    ${select('kind', 'Program type', ['Seminar', 'Webinar', 'Training'], course.kind)}
-    ${select('mode', 'Delivery mode', ['Online', 'In person', 'Hybrid'], course.mode)}
+    ${select('kind', 'Program type', ['Seminar', 'Webinar', 'Training', 'Conference', 'Symposium'], course.kind)}
+    ${select('mode', 'Delivery mode', ['Online', 'In person', 'Hybrid', 'See provider'], course.mode)}
     ${field('units', 'Approved CPD units', course.units, {type: 'number', min: 0, upper: 999.99, step: '0.01'})}
-    ${field('accreditation', 'Accreditation reference', course.accreditation, {max: 300})}
+    ${field('accreditation', course.source_listing ? 'Accreditation or confirmation notes' : 'Accreditation reference', course.accreditation, {max: 300})}
     ${field('start_date', 'Training date', course.start_date, {type: 'date', required: true})}
+    ${field('end_date', 'End date', course.end_date, {type: 'date'})}
+    ${field('venue', 'Venue or platform', course.venue, {max: 300})}
+    ${field('schedule', 'Schedule or duration', course.schedule, {max: 300})}
+    ${field('description', 'Program details', course.description, {type: 'textarea', max: 4000})}
     ${field('fee', 'Fee', course.fee, {required: true, max: 100})}
-    ${field('registration_url', 'Provider registration link (HTTPS)', course.registration_url, {type: 'url', required: true, max: 1000})}
-    ${checkbox('published', 'Publish this verified listing', course.published)}
+    ${field('registration_url', course.source_listing ? 'Program source link (HTTPS)' : 'Provider registration link (HTTPS)', course.registration_url, {type: 'url', required: true, max: 1000})}
+    ${checkbox('published', course.source_listing ? 'Publish this source listing' : 'Publish this verified listing', course.published)}
     <div class="actions">${submit(course.id ? 'Save changes' : 'Add listing')}
       ${course.id ? action('remove-cpd', 'Remove listing', course.id, 'danger') : ''}</div>
   </form>`;

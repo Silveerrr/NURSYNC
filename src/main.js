@@ -6,7 +6,7 @@ import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc,
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
-import {applicationsPage, employerPage, jobCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
+import {applicationsPage, employerPage, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
@@ -35,6 +35,7 @@ const state = {
   recovery: false,
   renderId: 0,
   jobs: [],
+  jobLeads: [],
   jooble: null,
   cpd: [],
   saved: [],
@@ -215,6 +216,10 @@ function my(tableName, key = 'id', columns = '*') {
 }
 
 const jobsQuery = () => result(table('jobs').select('*').eq('status', 'published').order('created_at', {ascending: false}));
+async function jobLeadsQuery() {
+  const response = await table('job_leads').select('*').order('id');
+  return response.error?.code === 'PGRST205' ? [] : result(response);
+}
 const savedQuery = () => result(table('saved_jobs').select('job_id'));
 const applicationsQuery = () => result(table('applications').select('*,jobs(title,company)').order('created_at', {ascending: false}));
 const ownCV = () => my('cvs');
@@ -274,13 +279,15 @@ async function getPage(page, params, renderId) {
     return cpdPage(visible, cloudReady, {nurse, savedOnly});
   }
   if (page === 'jobs' || nurseHome) {
-    const [jobs, saved, jooble, profile] = cloudReady
+    const [jobs, saved, jooble, profile, leads] = cloudReady
       ? await Promise.all([jobsQuery(), allowed('nurse') ? savedQuery() : [], fetchJooble(),
-        nurseHome ? my('profiles', 'id', 'name') : null]) : [[], [], null, null];
+        nurseHome ? my('profiles', 'id', 'name') : null,
+        jobLeadsQuery()]) : [[], [], null, null, []];
     const identifiers = saved.map((entry) => entry.job_id);
-    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble});
+    if (escapePage(page, renderId)) Object.assign(state, {jobs, saved: identifiers, jooble, jobLeads: leads});
     const firstName = profile?.name?.trim().split(/\s+/)[0];
     return jobsPage(jobs, identifiers, allowed('nurse'), cloudReady, jooble, {
+      leads,
       title: nurseHome ? (firstName ? 'Welcome, ' + firstName : 'Nurse Dashboard') : 'Find Jobs',
       list: allowed('nurse') && params.get('list') === 'saved' ? 'saved' : 'all',
     });
@@ -624,9 +631,14 @@ async function mutate(form, data) {
     return 'Vacancy decision saved.';
   }
   if (target === 'cpd-listing') {
-    const listing = {...data, units: data.units ? Number(data.units) : null, published: !!data.published, registration_url: safeUrl(data.registration_url)};
-    if (!listing.registration_url) throw new Error('Enter a valid HTTPS registration link.');
-    if (listing.published && (listing.units === null || !listing.accreditation)) throw new Error('Enter approved units and the accreditation reference before publishing.');
+    const listing = {...data, units: data.units ? Number(data.units) : null, end_date: data.end_date || null,
+      published: !!data.published, registration_url: safeUrl(data.registration_url)};
+    if (!listing.registration_url) throw new Error('Enter a valid HTTPS program link.');
+    if (listing.end_date && listing.end_date < listing.start_date) throw new Error('Choose an end date on or after the training date.');
+    if (listing.published && (!listing.accreditation || (form.dataset.sourceListing !== 'true' && listing.units === null))) {
+      throw new Error(form.dataset.sourceListing === 'true' ? 'Enter the accreditation or confirmation notes before publishing.'
+        : 'Enter approved units and the accreditation reference before publishing.');
+    }
     await result(id ? table('cpd_listings').update(listing).eq('id', id) : table('cpd_listings').insert(listing));
     return 'CPD listing saved.';
   }
@@ -677,7 +689,8 @@ async function handleSubmit(event) {
 function applyFilter(form) {
   const filters = values(form);
   if (form.dataset.filter === 'jobs') {
-    document.getElementById('job-results').innerHTML = jobCards(state.jobs, state.saved, state.jooble, filters);
+    document.getElementById('job-results').innerHTML = jobCards(state.jobs, state.saved, state.jooble, {...filters, hasLeads: !!state.jobLeads.length});
+    document.getElementById('job-leads').innerHTML = jobLeadCards(state.jobLeads, filters);
     document.getElementById('jooble-results').innerHTML = joobleCards(state.jooble, filters);
   } else if (form.dataset.filter === 'cpd') {
     document.getElementById('cpd-results').innerHTML = cpdList(state.cpd, {...filters, savedOnly: route()[1].get('list') === 'saved'});

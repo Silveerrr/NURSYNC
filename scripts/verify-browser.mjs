@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 import {createServer} from 'vite';
+import {manilaDate} from '../src/model.js';
 
 const paths = [
   process.env.NURSYNC_BROWSER_PATH,
@@ -24,13 +25,14 @@ const authSession = {access_token: 'eyJhbGciOiJub25lIn0.' + payload + '.test', e
   refresh_token: 'token', token_type: 'bearer', user: users};
 const cv = {id, revision: 0, template: 'clinical', data: {}, share_id: shareId, card_id: null,
   visible: false, share_contacts: false, share_card_photo: false};
-const days = new Date().toISOString().slice(0, 10);
+const days = manilaDate();
 const alerts = [];
 const saved = [];
 const savedPrograms = [];
 const portrait = await readFile(new URL('../src/assets/nurse-portrait.jpg', import.meta.url));
 let photo = 'data:image/jpeg;base64,' + portrait.toString('base64');
 let catalogPublished = true;
+let sourceListings = false;
 
 Object.assign(process.env, {
   VITE_SUPABASE_URL: projectUrl,
@@ -146,6 +148,10 @@ try {
     } else if (path === '/rest/v1/jobs') {
       data = catalogPublished ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
         market: 'Philippines', skills: ['BLS'], min_years: 2}] : [];
+    } else if (path === '/rest/v1/job_leads') {
+      data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
+        work_type: 'Plantilla', salary: 'Salary Grade 15', deadline: days, qualifications: 'BS Nursing',
+        description: 'Two vacancies.', search_link: true, source_url: 'https://recruitment.valmed.ph/apply-job'}] : [];
     } else if (path === '/rest/v1/saved_jobs') {
       if (request.method() === 'POST') saved.push(body);
       data = saved;
@@ -160,6 +166,9 @@ try {
     } else if (path === '/rest/v1/cpd_listings') {
       data = catalogPublished ? [{id: shareId, title: 'Patient Safety', provider: 'Teaching Center', kind: 'Webinar', mode: 'Online',
         units: 2, accreditation: 'QA TEST', fee: 'Free', start_date: days, registration_url: 'https://example.test/registration'}] : [];
+      if (sourceListings) data.push({id: cardId, title: 'Imported Nursing Conference', provider: 'External Organizer', kind: 'Conference',
+        mode: 'In person', units: null, source_listing: true, accreditation: 'CPD approval pending', fee: 'See provider',
+        start_date: days, venue: 'Iloilo City', schedule: '4 hours', registration_url: 'https://example.test/conference'});
     } else {
       throw new Error('Unexpected test request ' + request.method() + ' ' + path);
     }
@@ -603,6 +612,18 @@ try {
   await shown(visitor.getByRole('heading', {name: 'Triage and Escalation Essentials'}));
   assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 1);
   await shown(visitor.getByRole('link', {name: 'PRC CPDAS'}));
+  sourceListings = true;
+  await visitor.goto(base + '#jobs?search=Valenzuela');
+  await shown(visitor.getByRole('heading', {name: 'Nurse I', exact: true}));
+  assert.equal(await visitor.getByRole('link', {name: 'Search source listings'}).getAttribute('href'), 'https://recruitment.valmed.ph/apply-job');
+  await visitor.getByLabel('Location filter').selectOption('International');
+  await gone(visitor.getByRole('heading', {name: 'Nurse I', exact: true}));
+  await visitor.goto(base + '#cpd');
+  await shown(visitor.getByRole('heading', {name: 'Imported Nursing Conference'}));
+  await shown(visitor.getByText('CPD approval pending', {exact: true}));
+  await gone(visitor.getByText('null CPD units'));
+  assert.equal(await visitor.getByRole('link', {name: 'View program source'}).getAttribute('href'), 'https://example.test/conference');
+  sourceListings = false;
   catalogPublished = true;
 
   await visitor.goto(base + '#home');

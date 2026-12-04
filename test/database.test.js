@@ -26,6 +26,8 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040003_cv_form_sections.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040004_nursing_cv_nfc_photo.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040005_cv_colors.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040006_source_catalog.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040007_catalog_listings.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -38,7 +40,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'cpd_listings', 'cvs', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -189,7 +191,10 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await assert.rejects(addCourse(), /row-level security/);
     const {ticket} = await one("select public.open_ticket(null,'Referral request','Referral assistance','Please help me find a referral.') as ticket");
     await who();
-    assert.deepEqual(await rows('select * from public.cpd_listings'), []);
+    assert.equal((await rows('select * from public.job_leads')).length, 26);
+    await assert.rejects(query("update public.job_leads set title='Unauthorized edit'"), /permission denied/);
+    assert.equal((await rows('select * from public.cpd_listings where source_listing')).length, 22);
+    assert.deepEqual(await rows('select * from public.cpd_listings where not source_listing'), []);
     await assert.rejects(query("select public.open_ticket('guest@example.test','Referral request','Referral assistance','Please help me find a referral.')"), /Sign in/);
     await query("select public.open_ticket('guest+nfctest@example.test','Report a problem','NFC help','The card link needs review.')");
     await who('admin');
@@ -215,7 +220,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     await assert.rejects(saveProgram(), /row-level security/);
     await who();
     await assert.rejects(query('select * from public.saved_cpd'), /permission denied/);
-    assert.equal(Number((await one('select units from public.cpd_listings')).units), 3);
+    assert.equal(Number((await one('select units from public.cpd_listings where id=$1', id)).units), 3);
     await who('nurse');
     assert.equal((await one('select cpd_id from public.saved_cpd')).cpd_id, id);
   });

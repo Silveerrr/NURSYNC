@@ -3,7 +3,7 @@ import nursePortrait from './assets/nurse-portrait.jpg';
 import {sampleCourses} from './catalog-examples.js';
 import {coursePhoto} from './listing-photos.js';
 import {faq, guides, prcPrograms} from './content.js';
-import {dateLabel, safeUrl, ticketCategories} from './model.js';
+import {dateLabel, manilaDate, safeUrl, ticketCategories} from './model.js';
 import {swipeDeck} from './swipe.js';
 import {action, badge, checkbox, credentials, emailField, empty, external, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
@@ -124,7 +124,8 @@ export function legalPage(page) {
 export function cpdList(list, {search = '', mode = '', savedOnly = false} = {}) {
   const samples = !savedOnly && !list.length;
   const query = search.toLowerCase();
-  const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider].join(' ').toLowerCase().includes(query)
+  const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider, course.venue, course.description]
+    .join(' ').toLowerCase().includes(query)
     && (!mode || course.mode === mode));
   const intro = samples ? '<p class="notice cpd-sample-note">Sample programs offer no registration or CPD credit.</p>' : '';
   return intro + (courses.length ? `<div class="catalog-grid">${courses.map((course) => cpdCard(course, samples, savedOnly)).join('')}</div>`
@@ -134,13 +135,20 @@ export function cpdList(list, {search = '', mode = '', savedOnly = false} = {}) 
 
 function cpdCard(course, sample, canRemove = false) {
   const registration = safeUrl(course.registration_url);
+  const past = !sample && (course.end_date || course.start_date) < manilaDate();
+  const dates = [course.start_date, course.end_date].filter(Boolean).map((date) => dateLabel(date)).join(' – ');
   return `<article class="card listing catalog-card">
     ${coursePhoto(course.title)}<div class="catalog-card-body"><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
-      <div class="chips">${sample ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}${sample ? '' : badge(course.units + ' CPD units')}</div>
+      <div class="chips">${sample ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}
+        ${!sample && course.units != null ? badge(course.units + ' CPD units') : ''}${past ? badge('Past program') : ''}</div>
       ${sample ? `<p>${html(course.duration)}</p><p>${html(course.description)}</p>`
-        : `<p>${dateLabel(course.start_date)} · ${html(course.fee)}</p><p>Accreditation reference ${html(course.accreditation)}</p>`}
+        : `<p>${dates} · ${html(course.fee)}</p>
+          ${course.venue ? `<p>${html(course.venue)}</p>` : ''}
+          ${course.schedule ? `<p>${html(course.schedule)}</p>` : ''}
+          ${course.description ? `<p>${html(course.description)}</p>` : ''}
+          <p>${course.source_listing ? '' : 'Accreditation reference '}${html(course.accreditation)}</p>`}
       ${!sample && (registration || canRemove) ? `<div class="actions catalog-card-action">
-        ${registration ? external(registration, 'Register with provider') : ''}
+        ${registration ? external(registration, course.source_listing || past ? 'View program source' : 'Register with provider') : ''}
         ${canRemove ? action('remove-saved-cpd', 'Remove from saved', course.id, 'outline') : ''}
       </div>` : ''}
     </div>
@@ -165,8 +173,8 @@ export function cpdPage(list, ready, {nurse, savedOnly}) {
       `<div class="actions cpd-view-links">${links}</div>`)}</div>
     <section class="card cpd-tools"><p>Verify accreditation and units in ${external(prcPrograms, 'PRC CPDAS')} before registering.</p>
       ${ready ? '' : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
-      <form class="filters" data-filter="cpd">${field('search', 'Title or provider', '', {type: 'search'})}
-        ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid'])}</form>
+      <form class="filters" data-filter="cpd">${field('search', 'Search programs', '', {type: 'search', placeholder: 'Title, provider, or venue'})}
+        ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid', 'See provider'])}</form>
     </section><div id="cpd-results">${cpdList(list, {savedOnly})}</div>
   </div>`;
 }
