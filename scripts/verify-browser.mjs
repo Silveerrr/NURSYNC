@@ -39,6 +39,8 @@ let sourceListings = false;
 let adminMode = false;
 let employerMode = false;
 let postedVacancy;
+let wizardVacancy;
+const listingDrafts = new Map();
 const jobApplications = [];
 const adminAccounts = Array.from({length: 12}, (_, index) => ({
   id: '40000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
@@ -166,11 +168,23 @@ try {
       } : null;
     } else if (path === '/rest/v1/jobs') {
       const params = new URL(request.url()).searchParams;
-      if (request.method() === 'POST') postedVacancy = {...body, id: '80000000-0000-4000-8000-000000000001', status: 'pending', employer_id: id};
+      if (request.method() === 'POST') postedVacancy = {...body, id: '80000000-0000-4000-8000-000000000001', status: 'pending',
+        employer_id: id, created_at: new Date().toISOString()};
       data = catalogPublished && !adminMode ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
-        market: 'Philippines', skills: ['BLS'], min_years: 2, status: 'published', employer_id: id}] : [];
+        market: 'Philippines', skills: ['BLS'], min_years: 2, status: 'published', employer_id: id, created_at: new Date().toISOString()}] : [];
       if (postedVacancy && (employerMode || postedVacancy.status === 'published')) data.push(postedVacancy);
+      if (wizardVacancy && employerMode) data.push(wizardVacancy);
       if (params.has('id')) data = data.filter((job) => params.get('id') === 'eq.' + job.id);
+    } else if (path === '/rest/v1/job_listing_drafts') {
+      const params = new URL(request.url()).searchParams;
+      if (request.method() === 'POST') listingDrafts.set(body.id, {...body, updated_at: new Date().toISOString()});
+      data = [...listingDrafts.values()].filter((draft) => !params.has('id') || params.get('id') === 'eq.' + draft.id);
+    } else if (path === '/rest/v1/rpc/submit_job_listing') {
+      wizardVacancy = {...body.listing,id:body.draft_id,status:'pending',employer_id:id,company:'Teaching Clinic',created_at:new Date().toISOString()};
+      listingDrafts.delete(body.draft_id);
+      data = wizardVacancy.id;
+    } else if (path === '/rest/v1/rpc/record_job_view' || path === '/rest/v1/employer_application_alerts') {
+      data = [];
     } else if (path === '/rest/v1/job_leads') {
       data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
         work_type: 'Plantilla', salary: 'Salary Grade 15', deadline: days, qualifications: 'BS Nursing',
@@ -819,6 +833,7 @@ try {
   await applicant.getByRole('button', {name: 'Save status'}).click();
   await shown(page.getByText('Application status and message saved.', {exact: true}));
   await page.goto(base + '#employer');
+  await page.getByText('Quick vacancy form',{exact:true}).click();
   const postForm = page.locator('form[data-form="post-job"]');
   await postForm.getByLabel('Job title').fill('Nursing supervisor');
   await postForm.getByLabel('City, province, or country').fill('Manila');
@@ -831,6 +846,36 @@ try {
   await postForm.getByRole('button', {name: 'Submit vacancy for review'}).click();
   await shown(page.getByText('Vacancy submitted for review.', {exact: true}));
   assert.match(postedVacancy.listing_photo, /^data:image\/jpeg;base64,/);
+  await page.getByRole('link',{name:'Create a Job Listing',exact:true}).click();
+  await shown(page.getByRole('heading',{name:'Create a Job Listing',exact:true}));
+  const editor = page.locator('form[data-form="job-editor"]');
+  await editor.getByLabel('Job title',{exact:true}).fill('Guided listing');
+  await editor.getByLabel('City, province, or country').fill('Manila');
+  await shown(editor.locator('[data-job-draft-status]').filter({hasText:'Draft saved.'}));
+  await page.reload();
+  assert.equal(await editor.getByLabel('Job title',{exact:true}).inputValue(),'Guided listing');
+  const nextStep = editor.getByRole('button',{name:'Next',exact:true});
+  await nextStep.click();
+  await editor.getByRole('textbox',{name:'Job overview',exact:true}).fill('Guide the nursing team.');
+  await nextStep.click();
+  await editor.getByLabel('Other required qualifications').fill('Active nursing license');
+  await nextStep.click();
+  await editor.getByLabel('Minimum salary').fill('30000');
+  await editor.getByLabel('Salary visibility').selectOption('confidential');
+  await nextStep.click();
+  await nextStep.click();
+  await editor.getByLabel('Require a saved NURSYNC CV').check();
+  await page.setViewportSize({width:390,height:800});
+  await editor.getByRole('button',{name:'Preview listing',exact:true}).click();
+  for (let i = 0; i < 3; i += 1) await nextStep.click();
+  await shown(page.locator('#job-editor-preview').getByText('Guide the nursing team.'));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await editor.getByRole('button',{name:'Submit for approval'}).click();
+  await shown(page.getByRole('heading',{name:'My Job Listings',exact:true}));
+  await shown(page.getByRole('heading',{name:'Guided listing'}));
+  assert.equal(wizardVacancy.salary,'Confidential');
+  assert.equal(wizardVacancy.listing_details.minimum_salary,undefined);
+  assert.equal(wizardVacancy.listing_details.require_cv,true);
   postedVacancy.status = 'published';
   employerMode = false;
   await page.goto(base + '#job?id=' + postedVacancy.id);

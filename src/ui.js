@@ -29,6 +29,7 @@ export function field(name, label, value = '', options = {}) {
     `name="${name}"`, max ? `maxlength="${max}"` : '', min !== undefined ? `min="${min}"` : '',
     step ? `step="${step}"` : '', required ? 'required' : '', autocomplete ? `autocomplete="${autocomplete}"` : '',
     placeholder ? `placeholder="${html(placeholder)}"` : '',
+    options.suggestions ? `list="${html(options.suggestions)}"` : '',
   ].filter(Boolean).join(' ');
   const control = type === 'textarea'
     ? `<textarea ${attributes}>${html(value)}</textarea>`
@@ -36,8 +37,8 @@ export function field(name, label, value = '', options = {}) {
   return `<label class="field"><span>${html(label)}</span>${control}</label>`;
 }
 
-export function select(name, label, options, selected = '') {
-  return `<label class="field"><span>${html(label)}</span><select name="${name}">${options.map((option) => {
+export function select(name, label, options, selected = '', required = false) {
+  return `<label class="field"><span>${html(label)}</span><select name="${name}"${required ? ' required' : ''}>${options.map((option) => {
     const [value, text] = Array.isArray(option) ? option : [option, option];
     return `<option value="${html(value)}"${value === selected ? ' selected' : ''}>${html(text)}</option>`;
   }).join('')}</select></label>`;

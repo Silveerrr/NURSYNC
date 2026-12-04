@@ -16,7 +16,10 @@ const pageTables = {
   contact: ['tickets'],
   applications: ['applications', 'jobs', 'external_job_applications'],
   alerts: ['notifications'],
-  employer: ['jobs', 'applications'],
+  employer: ['jobs', 'applications', 'employer_application_alerts'],
+  'job-editor': [],
+  'job-listings': ['jobs', 'applications'],
+  'recruitment-calendar': ['jobs', 'applications'],
   admin: ['members', 'profiles', 'jobs', 'cpd_listings', 'tickets'],
 };
 const publicTables = new Set(['jobs', 'job_leads', 'cpd_listings']);
@@ -33,7 +36,7 @@ export function pageBindings(page, member) {
   return [...new Set(['members', ...tables, ...(member.role === 'nurse' ? ['notifications'] : [])])].flatMap((table) => {
     if (nurseTables.has(table) && member.role !== 'nurse') return [];
     if (publicTables.has(table) || administrator || (table === 'applications' && member.role === 'employer')) return [{table}];
-    const column = table === 'tickets' ? 'member_id' : nurseColumns[table] ?? 'id';
+    const column = table === 'tickets' ? 'member_id' : table === 'employer_application_alerts' ? 'employer_id' : nurseColumns[table] ?? 'id';
     return [{table, filter: column + '=eq.' + member.id}];
   });
 }

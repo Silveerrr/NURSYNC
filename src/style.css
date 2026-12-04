@@ -94,6 +94,23 @@ p { margin: 0 0 .75rem; }
 .mobile-brand, .topbar .menu-button, .topbar .sidebar-toggle, #mobile-menu { display: none; }
 .content { width: 100%; max-width: 1210px; flex: 1; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem); }
 .content:focus { outline: none; }
+.job-editor-grid { display: grid; gap: 1rem; align-items: start; }
+.job-editor-grid > * { min-width: 0; }
+.job-editor-description { margin-block: .75rem 1rem; }
+.job-editor-description .field { margin-bottom: .35rem; }
+.job-editor-options { min-inline-size: 0; border: 1px solid var(--line); border-radius: .65rem; margin: 0 0 1rem; padding: .75rem; }
+.job-editor-options legend { font-weight: 750; }
+.job-editor-step h2 { margin-bottom: .75rem; }
+.job-editor-actions { position: sticky; bottom: 0; z-index: 2; background: var(--white); border-top: 1px solid var(--line); padding-block: .65rem; }
+.job-editor-actions .button { min-height: 44px; }
+.job-editor-preview { overflow-wrap: anywhere; }
+@media (min-width: 901px) {
+  .job-editor-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .job-editor-preview { position: sticky; top: 5rem; max-height: calc(100vh - 6rem); overflow: auto; }
+}
+@media (max-width: 900px) {
+  .job-editor-preview:not(.job-preview-open) { display: none; }
+}
 .career-content { max-width: 1480px; }
 .career-welcome {
   background: linear-gradient(110deg, #075c60, #087f8c); color: white;

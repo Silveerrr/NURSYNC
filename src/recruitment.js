@@ -1,4 +1,5 @@
 import {applicationStatuses, dateLabel, manilaDate, nextApplicationStatuses, safeUrl} from './model.js';
+import {extendedJobDetails, jobDescription, screeningAnswers, screeningFields} from './job-listing.js';
 import {cvDocument} from './resume.js';
 import {sampleJobs} from './catalog-examples.js';
 import {jobPhoto, uploadedJobPhoto} from './listing-photos.js';
@@ -148,28 +149,38 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
 
 export function jobPage(job, member, application, cv, saved, applicants = null) {
   if (!job) return heading('Job unavailable') + `<section class="card">${empty('This vacancy may have closed or been removed.')}${nav('jobs', 'Browse jobs')}</section>`;
-  const published = job.status === 'published';
+  const today = manilaDate();
+  const published = job.status === 'published' && (!job.publish_at || Date.parse(job.publish_at) <= Date.now())
+    && (!job.application_opens || job.application_opens <= today) && (!job.application_deadline || job.application_deadline >= today);
   const nurse = member?.role === 'nurse' && !member.suspended;
   const owner = member?.role === 'employer' && member.id === job.employer_id;
   return heading(html(job.title), '', owner
     ? nav('employer', 'Employer Dashboard', 'secondary') : nav('jobs', 'All jobs', 'secondary'))
     + `<div class="work-grid"><article class="card">${uploadedJobPhoto(job)}${vacancyDetails(job)}${badge(stateLabel(job.status))}
-      <h2 class="spaced">Job description</h2><p class="prose">${html(job.description)}</p>
-      <h2>Qualifications</h2><p class="prose">${html(job.qualifications)}</p>
+      ${job.listing_details?.specialty ? `<p>${html(job.listing_details.specialty)}</p>` : ''}
+      ${job.listing_details?.arrangement ? `<p>${html(job.listing_details.arrangement)}</p>` : ''}
+      ${job.openings ? `<p>${job.openings} ${job.openings === 1 ? 'vacancy' : 'vacancies'}</p>` : ''}
+      <h2 class="spaced">Job description</h2>${jobDescription(job.description)}
+      <h2>Qualifications</h2>${jobDescription(job.qualifications)}
       ${job.min_years ? `<p>Minimum experience: ${job.min_years} years</p>` : ''}
       ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
+      ${extendedJobDetails(job)}
       ${recruitmentContact(job)}
     </article>${owner ? `<section class="card"><h2>Applicants</h2>
       ${applicants === null ? empty('Your employer account must be active and verified for the organization on this vacancy to review applications.')
         : applicants.length ? applicants.map(applicantCard).join('') : empty('No applications for this vacancy yet.')}
     </section>` : `<section class="card"><h2>Application</h2>
       ${application ? `<p>${badge(applicationStatuses[application.status])}</p>${decisionNote(application)}${interview(application)}${nav('applications', 'My applications', 'secondary')}`
-        : !published ? empty('This vacancy is closed to new applications.')
+        : !published ? empty(job.status === 'published' && job.application_opens && job.application_opens > today
+          ? 'Applications open ' + dateLabel(job.application_opens) + '.' : 'This vacancy is closed to new applications.')
         : nurse ? `<form data-form="apply" data-id="${job.id}">
           <p>Your name and verified account email will be shared with this employer.</p>
-          ${field('cover_note', 'Message to the employer (optional)', '', {type: 'textarea', max: 4000})}
-          ${cv?.data.name ? checkbox('attach_cv', 'Attach a copy of my saved CV', false) : '<p class="muted">Save a CV to add it to your application.</p>'}
-          ${submit('Submit application')}
+          ${field('cover_note', job.listing_details?.require_cover_letter ? 'Cover letter' : 'Message to the employer (optional)', '',
+            {type: 'textarea', max: 4000, required: Boolean(job.listing_details?.require_cover_letter)})}
+          ${screeningFields(job)}
+          ${cv?.data.name ? checkbox('attach_cv', 'Attach a copy of my saved CV', !!job.listing_details?.require_cv)
+            : `<p class="muted">${job.listing_details?.require_cv ? 'This vacancy requires a saved CV.' : 'Save a CV to add it to your application.'}</p>`}
+          ${job.listing_details?.require_cv && !cv?.data.name ? nav('cv','Open CV Creator','secondary') : submit('Submit application')}
         </form>` : member ? empty('Applications are available to active nurse accounts.') : nav('login?next=' + encodeURIComponent(vacancyLink(job.id)), 'Log in to apply')}
       ${nurse && published ? `<div class="spaced">${action('save-job', saved ? 'Remove saved job' : 'Save job', job.id)}</div>` : ''}
     </section>`}</div>`;
@@ -268,17 +279,23 @@ export function profilePage(profile, member, email) {
     </aside></div>`;
 }
 
-export function employerPage(member, jobs, applications) {
+export function employerPage(member, jobs, applications, alerts = []) {
   const verified = member.employer_status === 'verified';
   const applicantCounts = new Map();
   for (const application of applications) {
     applicantCounts.set(application.job_id, (applicantCounts.get(application.job_id) ?? 0) + 1);
   }
-  return heading('Employer Dashboard', 'Post vacancies and manage your applicants.', nav('profile', 'Employer profile', 'secondary'))
+  return heading('Employer Dashboard', 'Post vacancies and manage your applicants.',
+    `<div class="actions">${verified ? nav('job-editor','Create a Job Listing') : ''}${nav('job-listings','My Job Listings','outline')}
+      ${nav('profile', 'Employer profile', 'secondary')}</div>`)
+    + (alerts.length ? `<section class="card"><h2>New applications</h2>
+      <ul class="career-list">${alerts.map((alert) => `<li><a href="#${vacancyLink(alert.job_id)}">${html(alert.title)}</a>
+        <small>${dateLabel(alert.created_at,true)}</small></li>`).join('')}</ul>
+      ${action('read-employer-alerts','Mark application alerts as read','','outline')}</section>` : '')
     + `<div class="work-grid">
       <section class="card"><h2>Post a vacancy</h2>
       ${verified ? `<p>Posting for ${html(member.verified_organization)}. Vacancies go to NURSYNC for review.</p>
-        <form data-form="post-job">
+        <details class="row"><summary>Quick vacancy form</summary><form data-form="post-job">
         ${field('title', 'Job title', '', {max: 160, required: true})}
         ${field('location', 'City, province, or country', '', {max: 160, required: true})}
         ${select('market', 'Job location', markets)}${select('work_type', 'Employment type', workTypes)}
@@ -299,7 +316,7 @@ export function employerPage(member, jobs, applications) {
             <p class="muted">Choose a JPEG, PNG, or WebP image up to 10 MB. It will appear on the vacancy card after approval.</p>
           </fieldset>
           ${submit('Submit vacancy for review')}
-        </form>` : `<p>Verification status ${badge(stateLabel(member.employer_status))}</p>
+        </form></details>` : `<p>Verification status ${badge(stateLabel(member.employer_status))}</p>
           <p>Complete your employer profile so the NURSYNC team can review your organization.</p>${nav('profile', 'Complete employer profile')}`}
       </section>
       <section class="card"><h2>Your vacancies</h2>
@@ -319,9 +336,15 @@ export function employerPage(member, jobs, applications) {
 
 function applicantCard(item) {
   const next = nextApplicationStatuses[item.status];
+  const fit = item.skill_match;
   return `<details class="row applicant"><summary><strong>${html(item.candidate)}</strong> · ${html(item.jobs?.title)} · ${html(applicationStatuses[item.status])}</summary>
     <p>Applied ${dateLabel(item.created_at)} · <a href="mailto:${encodeURIComponent(item.candidate_email)}">${html(item.candidate_email)}</a></p>
     ${item.note ? `<p class="prose">${html(item.note)}</p>` : ''}
+    ${fit?.total ? `<p><strong>Profile match ${Math.round(fit.met / fit.total * 100)}%</strong> · ${fit.met} of ${fit.total} skill and experience criteria met at application</p>
+      ${fit.matched.length ? `<p>Skills met: ${html(fit.matched.join(', '))}</p>` : ''}
+      ${fit.missing.length ? `<p>Skills missing from profile: ${html(fit.missing.join(', '))}</p>` : ''}
+      ${fit.experience_met == null ? '' : `<p>Minimum experience: ${fit.experience_met ? 'Met' : 'Below requirement'}</p>`}` : ''}
+    ${screeningAnswers(item)}
     ${item.cv ? `<details><summary>View attached CV</summary>${cvDocument(item.cv)}</details>` : '<p>No CV attached.</p>'}
     ${decisionNote(item)}${interview(item)}
     ${next ? `<form data-form="application-status" data-id="${item.id}">

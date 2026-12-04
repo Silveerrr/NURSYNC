@@ -32,6 +32,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612040009_career_workspace.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040010_admin_nurse_names.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612040011_vacancy_contact_photo_messages.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612040012_employer_listing_workspace.sql', import.meta.url), 'utf8'));
 
   const who = async (user, amr = []) => {
     await db.exec('reset role');
@@ -44,7 +45,7 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
   const one = async (sql, ...args) => (await rows(sql, ...args))[0];
   const share = async (token, card = false) => (await one('select public.read_shared_cv($1,$2) as cv', token, card)).cv;
   assert.deepEqual((await rows("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename"))
-    .map(({tablename}) => tablename), ['applications', 'career_activity', 'career_events', 'cpd_listings', 'cvs', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
+    .map(({tablename}) => tablename), ['applications', 'career_activity', 'career_events', 'cpd_listings', 'cvs', 'employer_application_alerts', 'external_job_applications', 'job_leads', 'jobs', 'members', 'notifications', 'profiles', 'saved_cpd', 'saved_jobs', 'tickets']);
   for (const [user, id] of Object.entries(ids)) {
     await query('insert into auth.users values ($1, $2, case when $4 then now() end, $3::jsonb)',
       id, user + '@example.test', JSON.stringify({name: user, role: user.toLowerCase().includes('employer') ? 'employer' : 'admin'}),
@@ -253,6 +254,68 @@ test('NURSYNC migration and cross-role workflows', async (t) => {
     assert.equal((await one('select status from public.jobs')).status, 'closed');
     await query("select public.change_application($1,'withdrawn',null,null)", application);
     assert.equal((await one('select status from public.applications')).status, 'withdrawn');
+  });
+
+  await t.test('Listing drafts, screening, private pay and recruiting actions respect ownership', async () => {
+    const listingId = '50000000-0000-4000-8000-000000000001';
+    const editId = '50000000-0000-4000-8000-000000000002';
+    const details = {pay_visibility:'confidential', minimum_salary:'30000', require_cv:true, require_cover_letter:true,
+      questions:[{text:'Available for night duty?', type:'yes_no', required:true, options:[]}]};
+    const payload = {title:'Night shift nurse',location:'Manila',market:'Philippines',work_type:'Full-time',
+      description:'Oversee patient care.',qualifications:'Nursing license',skills:['BLS'],min_years:0,salary:'30000',
+      openings:2,contact_name:'',contact_email:'',contact_phone:'',contact_url:'',listing_details:details,
+      publish_at: new Date(Date.now() + 86400000).toISOString()};
+    await who('employer');
+    await query('insert into public.job_listing_drafts (id,data) values ($1,$2::jsonb)', listingId, '{"minimum_salary":"30000"}');
+    await who('otherEmployer');
+    assert.deepEqual(await rows('select * from public.job_listing_drafts where id=$1', listingId), []);
+    await assert.rejects(query('select public.submit_job_listing($1,$2::jsonb)',listingId, JSON.stringify(payload)), /Save your draft/);
+    await who('employer');
+    assert.equal((await one('select public.submit_job_listing($1,$2::jsonb) as id', listingId, JSON.stringify(payload))).id, listingId);
+    assert.deepEqual(await rows('select * from public.job_listing_drafts where id=$1', listingId), []);
+    assert.equal(Number((await one('select minimum_salary from public.job_listing_compensation where job_id=$1',listingId)).minimum_salary),30000);
+    await who('nurse');
+    assert.deepEqual(await rows('select * from public.jobs where id=$1',listingId), []);
+    assert.deepEqual(await rows('select * from public.job_listing_compensation where job_id=$1',listingId), []);
+    await who('admin');
+    await query("select public.review_job($1,'published','')",listingId);
+    await who('nurse');
+    assert.deepEqual(await rows('select * from public.jobs where id=$1',listingId), []);
+    await assert.rejects(query("select public.submit_application($1,'Cover letter',true)",listingId),/no longer accepting/);
+    await who('employer');
+    await query('insert into public.job_listing_drafts (id,target_job,data) values ($1,$2,$3::jsonb)',editId,listingId,'{"minimum_salary":"30000"}');
+    await query('select public.submit_job_listing($1,$2::jsonb)',editId,JSON.stringify({...payload,publish_at:null}));
+    await who('admin');
+    await query("select public.review_job($1,'published','')",listingId);
+    await who('nurse');
+    const publicListing = await one('select salary,listing_details from public.jobs where id=$1',listingId);
+    assert.equal(publicListing.salary, 'Confidential');
+    assert.equal(publicListing.listing_details.minimum_salary, undefined);
+    await query('select public.record_job_view($1)',listingId);
+    await query('select public.record_job_view($1)',listingId);
+    assert.equal((await one('select signed_in_views from public.jobs where id=$1', listingId)).signed_in_views, 1);
+    await assert.rejects(query("select public.submit_application($1,'Cover letter',true)",listingId),/Answer all required/);
+    const answers = '{"0":"Yes"}';
+    await assert.rejects(query("select public.submit_application($1,'Cover letter',false,$2::jsonb)",listingId,answers),/Attach your saved/);
+    await assert.rejects(query("select public.submit_application($1,'',true,$2::jsonb)",listingId,answers),/Include a cover letter/);
+    const {id: appId} = await one("select public.submit_application($1,'Cover letter',true,$2::jsonb) as id",listingId,answers);
+    await who('otherEmployer');
+    assert.deepEqual(await rows('select * from public.employer_application_alerts where application_id=$1', appId), []);
+    await assert.rejects(query("select public.manage_job_listing($1,'pause')",listingId),/unavailable/);
+    await who('employer');
+    assert.equal((await one('select screening_answers from public.applications where id=$1',appId)).screening_answers[0].value,'Yes');
+    assert.equal((await one('select title from public.employer_application_alerts where application_id=$1',appId)).title,'Night shift nurse');
+    await query("select public.extend_job_deadline($1,(now() at time zone 'Asia/Manila')::date+1)",listingId);
+    await assert.rejects(query("select public.extend_job_deadline($1,(now() at time zone 'Asia/Manila')::date)",listingId),/later deadline/);
+    await query("select public.manage_job_listing($1,'pause')",listingId);
+    await who('stranger');
+    assert.deepEqual(await rows('select * from public.jobs where id=$1',listingId), []);
+    await assert.rejects(query("select public.submit_application($1,'Cover letter',true,$2::jsonb)",listingId,answers),/no longer accepting/);
+    await who('employer');
+    await query("select public.manage_job_listing($1,'resume')",listingId);
+    await query("select public.manage_job_listing($1,'close')",listingId);
+    await query("select public.manage_job_listing($1,'archive')",listingId);
+    await assert.rejects(query("select public.manage_job_listing($1,'delete')",listingId),/applications can be archived/);
   });
 
   await t.test('CPD and support workflows scope unpublished and private records', async () => {

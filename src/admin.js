@@ -1,6 +1,7 @@
 import {dateLabel, safeUrl} from './model.js';
 import {uploadedJobPhoto} from './listing-photos.js';
 import {recruitmentContact} from './recruitment.js';
+import {extendedJobDetails, jobDescription} from './job-listing.js';
 import {action, badge, checkbox, empty, external, field, heading, html, select, stateLabel, submit} from './ui.js';
 
 function memberCard(member) {
@@ -32,7 +33,8 @@ function reviewCard(job) {
   return `<details class="row"><summary>${html(job.title)} · ${html(job.company)} · ${stateLabel(job.status)}</summary>
     ${uploadedJobPhoto(job)}
     <p>${html(job.location)} · ${html(job.work_type)}${job.salary ? ' · ' + html(job.salary) : ''}</p>
-    <p class="prose">${html(job.description)}</p><h3>Qualifications</h3><p class="prose">${html(job.qualifications)}</p>
+    ${job.publish_at ? `<p>Requested publication ${dateLabel(job.publish_at, true)} Philippine time</p>` : ''}
+    ${jobDescription(job.description)}<h3>Qualifications</h3>${jobDescription(job.qualifications)}${extendedJobDetails(job)}
     ${job.skills.length ? `<p>${job.skills.map(html).join(', ')}</p>` : ''}
     ${recruitmentContact(job)}
     <form data-form="review-job" data-id="${job.id}">${select('decision', 'Decision', decisions)}

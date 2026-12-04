@@ -2,10 +2,11 @@ import './style.css';
 import brandMark from './assets/nursync-mark.png';
 import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
+import {jobEditorPage, jobEditorPreview, jobListingsPage, listingEditorData, listingPayload} from './job-listing.js';
 import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
-import {browserUrl, cvFromProfile, isToken, matchJobs, profileFieldsFromCV, safeUrl} from './model.js';
+import {browserUrl, cvFromProfile, isToken, manilaDate, matchJobs, profileFieldsFromCV, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
 import {applicationDecisionMessages, applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
@@ -21,10 +22,11 @@ const authPages = new Set(['login', 'signup', 'forgot', 'verify', 'reset', 'conf
 const routes = new Set([
   'home', 'jobs', 'job', 'cv', 'nfc', 'cpd', 'career', 'faq', 'contact', 'login', 'signup', 'forgot', 'verify', 'reset',
   'privacy', 'terms', 'profile', 'settings', 'matching', 'swipe', 'cpd-swipe', 'applications', 'alerts', 'employer', 'admin', 'confirm-email',
-  'calendar', 'activity', 'insights',
+  'calendar', 'activity', 'insights', 'job-editor', 'job-listings', 'recruitment-calendar',
 ]);
 const swipeRoutes = new Set(['swipe', 'cpd-swipe']);
 const decisionDrafts = new WeakMap();
+const jobEditors = new WeakMap();
 const primary = [
   ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
   ['cpd', 'CPD Finder'], ['career', 'Career Hub'], ['faq', 'FAQ'], ['contact', 'Contact Us'],
@@ -39,6 +41,7 @@ const state = {
   recovery: false,
   renderId: 0,
   jobs: [],
+  viewedJobs: new Set(),
   jobLeads: [],
   jooble: null,
   tracked: null,
@@ -93,7 +96,7 @@ function workspaceLinks(member) {
     ...(member.suspended ? [] : [
       ...(role === 'nurse' ? [['swipe', 'Swipe Jobs'], ['matching', 'Job Matching'], ['applications', 'Applications'],
         ['calendar', 'Calendar'], ['insights', 'Career Insights'], ['activity', 'Recent Activity'], ['alerts', 'Notifications']] : []),
-      ...(role === 'employer' ? [['employer', 'Employer Dashboard']] : []),
+      ...(role === 'employer' ? [['employer', 'Employer Dashboard'], ['job-listings', 'My Job Listings'], ['recruitment-calendar', 'Recruitment Calendar']] : []),
       ...(role === 'admin' ? [['admin', 'Admin Dashboard']] : []),
       ['profile', 'My Profile'],
     ]),
@@ -177,7 +180,7 @@ function shell(page, content) {
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}${nurse ? desktopAuth : ''}</nav>
       </header>
-      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : page === 'cv' ? ' cv-content' : page === 'jobs' ? ' jobs-content' : page === 'admin' ? ' admin-content' : dashboard || ['calendar', 'insights'].includes(page) ? ' career-content' : ''}" tabindex="-1">
+      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : page === 'cv' ? ' cv-content' : page === 'jobs' ? ' jobs-content' : page === 'admin' ? ' admin-content' : dashboard || ['calendar', 'insights', 'job-editor', 'job-listings'].includes(page) ? ' career-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
           <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>
@@ -243,7 +246,17 @@ function my(tableName, key = 'id', columns = '*') {
   return result(table(tableName).select(columns).eq(key, state.session.user.id).maybeSingle());
 }
 
-const jobsQuery = () => result(table('jobs').select('*').eq('status', 'published').order('created_at', {ascending: false}));
+async function jobsQuery() {
+  const jobs = await result(table('jobs').select('*').eq('status', 'published').order('created_at', {ascending: false}));
+  const today = manilaDate();
+  return jobs.filter((job) => (!job.publish_at || Date.parse(job.publish_at) <= Date.now())
+    && (!job.application_deadline || job.application_deadline >= today));
+}
+const employerJobsQuery = (id) => result(table('jobs').select('*').eq('employer_id', id).order('created_at', {ascending: false}));
+async function employerAlertsQuery() {
+  const response = await table('employer_application_alerts').select('*').eq('read', false).order('created_at', {ascending: false}).limit(12);
+  return response.error?.code === 'PGRST205' ? [] : result(response);
+}
 async function jobLeadsQuery() {
   const response = await table('job_leads').select('*').order('id');
   return response.error?.code === 'PGRST205' ? [] : result(response);
@@ -395,6 +408,10 @@ async function getPage(page, params, renderId) {
     ]);
     const identifiers = saved.map((entry) => entry.job_id);
     if (escapePage(page, renderId)) state.saved = identifiers;
+    if (allowed('nurse') && job?.status === 'published' && !state.viewedJobs.has(id) && escapePage(page, renderId)) {
+      state.viewedJobs.add(id);
+      void rpc('record_job_view', {job:id}).catch(() => state.viewedJobs.delete(id));
+    }
     const canReview = job && allowed('employer') && job.employer_id === member.id
       && member.employer_status === 'verified' && member.verified_organization === job.company;
     return jobPage(job, member, application, cv, identifiers.includes(id), canReview ? await applicationsQuery(id) : null);
@@ -434,10 +451,55 @@ async function getPage(page, params, renderId) {
   }
   if (page === 'employer') {
     if (!allowed('employer')) return accountGate('Employer Dashboard', 'employer');
-    const [jobs, applications] = await Promise.all([
-      result(table('jobs').select('*').eq('employer_id', member.id).order('created_at', {ascending: false})), applicationsQuery(),
+    const [jobs, applications, alerts] = await Promise.all([
+      employerJobsQuery(member.id), applicationsQuery(),
+      employerAlertsQuery(),
     ]);
-    return employerPage(member, jobs, applications);
+    return employerPage(member, jobs, applications, alerts);
+  }
+  if (page === 'recruitment-calendar') {
+    if (!allowed('employer')) return accountGate('Recruitment Calendar', 'employer');
+    const [jobs, applications] = await Promise.all([employerJobsQuery(member.id), applicationsQuery()]);
+    const deadlines = jobs.filter((job) => job.application_deadline && !['archived','closed','declined'].includes(job.status))
+      .map((job) => ({id:'deadline-' + job.id, job_id:job.id, title:job.title, category:'deadline',
+        starts_at:job.application_deadline + 'T23:59:00+08:00', status:'scheduled'}));
+    const interviews = scheduledEvents([], applications).map((event) => ({...event,
+      job_id: applications.find((item) => 'interview-' + item.id === event.id)?.job_id}));
+    const events = [...deadlines, ...interviews].sort((a,b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    if (escapePage(page, renderId)) state.careerEvents = events;
+    return calendarPage(events, params, null, true);
+  }
+  if (page === 'job-listings') {
+    if (!allowed('employer')) return accountGate('My Job Listings', 'employer');
+    const [jobs, drafts, applications] = await Promise.all([employerJobsQuery(member.id),
+      result(table('job_listing_drafts').select('*').order('updated_at', {ascending: false})), applicationsQuery()]);
+    return jobListingsPage(member, jobs, drafts, applications, params);
+  }
+  if (page === 'job-editor') {
+    if (!allowed('employer')) return accountGate('Create a Job Listing', 'employer');
+    if (member.employer_status !== 'verified') return heading('Create a Job Listing')
+      + empty('Complete employer verification before creating a listing.') + nav('employer', 'Employer Dashboard');
+    const id = isToken(params.get('id')) ? params.get('id') : crypto.randomUUID();
+    const draft = await result(table('job_listing_drafts').select('*').eq('id', id).maybeSingle());
+    const duplicate = draft ? null : params.get('duplicate');
+    const target = draft ? draft.target_job : params.get('edit');
+    const source = duplicate || target;
+    const listing = isToken(source) ? await result(table('jobs').select('*').eq('id', source).eq('employer_id', member.id).maybeSingle()) : null;
+    if (source && (!listing || listing.company !== member.verified_organization || (target && listing.status === 'archived'))) {
+      return heading('Listing unavailable') + nav('job-listings', 'My Job Listings');
+    }
+    const data = draft?.data ?? (listing ? listingEditorData(listing) : {});
+    if (!draft && listing?.listing_details?.pay_visibility === 'confidential') {
+      const compensation = await result(table('job_listing_compensation').select('minimum_salary,maximum_salary').eq('job_id', listing.id).maybeSingle());
+      if (compensation) Object.assign(data, compensation);
+    }
+    if (duplicate) Object.assign(data, {application_opens: '', application_deadline: '', publish_at: ''});
+    if (escapePage(page, renderId)) {
+      params.set('id', id);
+      history.replaceState(null, '', '#job-editor?' + params);
+      state.jobEditorData = data;
+    }
+    return jobEditorPage(member, {id, data}, target);
   }
   if (page === 'admin') {
     if (!allowed('admin')) return accountGate('Admin Dashboard', 'admin');
@@ -535,6 +597,12 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
     state.recentAlerts = notices.recent;
     state.edited = false;
     shell(page, content);
+    const jobForm = root.querySelector('form[data-form="job-editor"]');
+    if (jobForm) {
+      jobEditors.set(jobForm, {step: 0, photo: state.jobEditorData.listing_photo || null, oldSalary: state.jobEditorData.old_salary || '',
+        chain: Promise.resolve(), company: member.verified_organization, memberId: member.id});
+      updateJobEditor(jobForm);
+    }
     const transfer = state.profileTransfer;
     state.profileTransfer = null;
     if (page === 'profile' && member?.role === 'nurse' && transfer?.memberId === member.id) {
@@ -644,6 +712,8 @@ async function updateAuth(action, form, data) {
 }
 
 function clearAccount() {
+  state.viewedJobs.clear();
+  state.jobEditorData = null;
   state.sidebarMode = '';
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
@@ -675,6 +745,10 @@ async function processPhoto(file, maxDimension = 480) {
 
 async function mutate(form, data) {
   const {form: target, id} = form.dataset;
+  if (target === 'extend-job-deadline') {
+    await rpc('extend_job_deadline', {job_id:id, new_deadline:data.deadline});
+    return 'Application deadline updated.';
+  }
   if (target === 'career-event') {
     const startsAt = data.start + '+08:00';
     const endsAt = data.end + '+08:00';
@@ -717,7 +791,22 @@ async function mutate(form, data) {
     return 'Profile saved.';
   }
   if (target === 'apply') {
-    await rpc('submit_application', {job: id, cover_note: data.cover_note, attach_cv: !!data.attach_cv});
+    const answers = {};
+    for (const [name, value] of Object.entries(data)) {
+      if (!name.startsWith('screening_')) continue;
+      const index = name.slice('screening_'.length);
+      if (typeof value === 'string') { if (value) answers[index] = value; continue; }
+      if (!value.size) continue;
+      if (value.size > 192 * 1024 || await value.slice(0, 5).text() !== '%PDF-') throw new Error('Choose a PDF up to 192 KB for each document answer.');
+      answers[index] = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve('data:application/pdf;base64,' + reader.result.split(',')[1]);
+        reader.onerror = () => reject(new Error('The screening document could not be read.'));
+        reader.readAsDataURL(value);
+      });
+    }
+    await rpc('submit_application', {job: id, cover_note: data.cover_note, attach_cv: !!data.attach_cv,
+      ...(Object.keys(answers).length ? {screening: answers} : {})});
     return 'Application submitted.';
   }
   if (target === 'interview-response') {
@@ -789,6 +878,10 @@ async function handleSubmit(event) {
   if (!form.dataset.form) return;
   const [page] = route();
   const target = form.dataset.form;
+  if (target === 'job-editor') {
+    await submitJobEditor(form);
+    return;
+  }
   if (target === 'find-jobs') {
     go('jobs?' + new URLSearchParams(values(form)).toString());
     return;
@@ -842,6 +935,10 @@ function handleInput(event) {
   const input = event.target;
   const form = input.form;
   if (!form) return;
+  if (form.dataset.form === 'job-editor') {
+    if (input.name !== 'listing_photo' || event.type === 'change') editJobEditor(form, input);
+    return;
+  }
   if (form.dataset.filter) applyFilter(form);
   if (form.dataset.form) state.edited = true;
   if (form.dataset.form === 'cv') {
@@ -950,7 +1047,193 @@ function copyCareerDetails(form, fields, confirmOverwrite = true) {
   notify('Details copied. Review them and save when ready.');
 }
 
+function jobEditorValues(form) {
+  const editor = jobEditors.get(form);
+  const {listing_photo, remove_photo, ...data} = values(form);
+  return {...data, old_salary: editor.oldSalary, listing_photo: remove_photo ? null : editor.photo};
+}
+
+function updateJobEditor(form, focus = false) {
+  const editor = jobEditors.get(form);
+  const sections = [...form.querySelectorAll('[data-job-step]')];
+  const last = sections.length - 1;
+  sections.forEach((section, index) => { section.hidden = index !== editor.step; });
+  form.querySelector('[data-job-step-label]').textContent = `Step ${editor.step + 1} of ${sections.length}`;
+  form.querySelector('[data-job-progress]').value = editor.step + 1;
+  form.querySelector('[data-action="job-editor-prev"]').hidden = editor.step === 0;
+  form.querySelector('[data-action="job-editor-next"]').hidden = editor.step === last;
+  form.querySelector('[data-job-submit]').hidden = editor.step !== last;
+  const preview = document.getElementById('job-editor-preview');
+  preview.classList.toggle('job-preview-open', editor.step === last || Boolean(editor.preview));
+  jobEditorPreview(form, jobEditorValues(form), editor.company);
+  if (focus) sections[editor.step].querySelector('h2').focus();
+}
+
+function saveJobDraft(form) {
+  const editor = jobEditors.get(form);
+  clearTimeout(editor.timer);
+  editor.timer = null;
+  const status = form.querySelector('[data-job-draft-status]');
+  const data = jobEditorValues(form);
+  status.textContent = 'Saving draft…';
+  editor.saving = (editor.saving || 0) + 1;
+  editor.chain = editor.chain.catch(() => {}).then(async () => {
+    if (state.session?.user.id !== editor.memberId) return;
+    await result(table('job_listing_drafts').upsert({id: form.dataset.id, target_job: form.dataset.target || null, data}));
+    status.textContent = 'Draft saved.';
+  }).catch((error) => {
+    status.textContent = 'Draft could not be saved. ' + error.message;
+    throw error;
+  }).finally(() => {
+    editor.saving -= 1;
+  });
+  return editor.chain;
+}
+
+function queueJobDraft(form) {
+  const editor = jobEditors.get(form);
+  clearTimeout(editor.timer);
+  editor.timer = setTimeout(() => {
+    editor.timer = null;
+    void saveJobDraft(form).catch(() => {});
+  }, 600);
+}
+
+function editJobEditor(form, input) {
+  const editor = jobEditors.get(form);
+  if (editor.submitting) return;
+  state.edited = true;
+  if (input.name === 'listing_photo' && input.files?.[0]) {
+    const file = input.files[0];
+    editor.photoPending = processPhoto(file, 900).then((photo) => {
+      if (input.files[0] !== file) return;
+      editor.photo = photo;
+      form.elements.remove_photo.checked = false;
+      if (form.isConnected) updateJobEditor(form);
+      queueJobDraft(form);
+    }).catch((error) => {
+      notify(error.message, true);
+      input.value = '';
+    });
+    return;
+  }
+  updateJobEditor(form);
+  queueJobDraft(form);
+}
+
+function validateJobStep(form, all = false) {
+  const editor = jobEditors.get(form);
+  const fields = [...form.querySelectorAll('[data-job-step] :is(input, select, textarea)')];
+  const invalid = fields.find((field) => {
+    const step = Number(field.closest('[data-job-step]').dataset.jobStep);
+    return (all || step === editor.step) && !field.validity.valid;
+  });
+  if (!invalid) return true;
+  editor.step = Number(invalid.closest('[data-job-step]').dataset.jobStep);
+  updateJobEditor(form);
+  invalid.reportValidity();
+  return false;
+}
+
+async function submitJobEditor(form) {
+  const editor = jobEditors.get(form);
+  if (editor.submitting || !validateJobStep(form, true)) return;
+  editor.submitting = true;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  state.pending += 1;
+  try {
+    await editor.photoPending;
+    const data = jobEditorValues(form);
+    const listing = listingPayload(data, data.listing_photo);
+    if (data.minimum_salary && data.maximum_salary && Number(data.minimum_salary) > Number(data.maximum_salary)) {
+      throw new Error('The maximum salary must be at least the minimum.');
+    }
+    if (data.application_deadline && data.application_opens && data.application_deadline < data.application_opens) {
+      throw new Error('Choose an application deadline on or after the opening date.');
+    }
+    if (data.contact_url && !listing.contact_url) throw new Error('Enter a valid HTTPS recruitment website.');
+    if (listing.skills.length > 25) throw new Error('Enter up to 25 matching skills.');
+    if (listing.listing_details.questions?.some((q) => q.type === 'choice'
+      && (q.options.length < 2 || q.options.length > 12 || q.options.some((option) => option.length > 150)))) {
+      throw new Error('Enter 2 to 12 multiple-choice options with up to 150 characters each.');
+    }
+    await saveJobDraft(form);
+    await rpc('submit_job_listing', {draft_id: form.dataset.id, listing});
+    editor.timer = null;
+    if (form.isConnected) go('job-listings');
+    notify('Listing submitted for approval.');
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    editor.submitting = false;
+    button.disabled = false;
+    state.pending -= 1;
+    flushRefresh();
+  }
+}
+
+async function jobEditorAction(form, target, id) {
+  const editor = jobEditors.get(form);
+  if (!editor || editor.submitting) return;
+  if (target === 'job-editor-save') {
+    await editor.photoPending;
+    await saveJobDraft(form);
+    return notify('Draft saved.');
+  }
+  if (target === 'job-editor-prev' || target === 'job-editor-next') {
+    if (target === 'job-editor-next' && !validateJobStep(form)) return;
+    editor.step += target === 'job-editor-next' ? 1 : -1;
+    return updateJobEditor(form, true);
+  }
+  if (target === 'job-editor-preview') {
+    editor.preview = true;
+    updateJobEditor(form);
+    document.getElementById('job-editor-preview').focus();
+    return;
+  }
+  const title = form.elements.title.value.trim() || 'nursing role';
+  const specialty = form.elements.specialty.value.trim() || title;
+  if (target === 'draft-job-description' || target === 'draft-job-qualifications') {
+    const field = form.elements[target === 'draft-job-description' ? 'description' : 'qualifications'];
+    if (field.value.trim() && !window.confirm('Replace this field with the suggested draft?')) return;
+    field.value = target === 'draft-job-description'
+      ? `We are hiring for a ${title} position in ${specialty}. Collaborate with the care team, document patient care, and follow applicable clinical and safety protocols.\n\nConfirm the unit, patient population, and responsibilities before submitting.`
+      : `- Add the education and license needed for ${specialty}.\n- Specify required certifications and clinical competencies.\n- Confirm any specialty experience requirements.`;
+    return editJobEditor(form, field);
+  }
+  const field = form.elements.namedItem(id);
+  const {selectionStart: start, selectionEnd: end, value} = field;
+  const selected = value.slice(start, end) || 'Text';
+  const formatted = target === 'format-job-bold' ? '**' + selected + '**'
+    : selected.split('\n').map((line, index) => (target === 'format-job-bullets' ? '- ' : (index + 1) + '. ') + line).join('\n');
+  if (value.length - (end - start) + formatted.length > field.maxLength) return notify('This field has reached its character limit.', true);
+  field.setRangeText(formatted, start, end, 'select');
+  field.focus();
+  editJobEditor(form, field);
+}
+
 async function clickAction(target, id) {
+  if (target === 'read-employer-alerts') {
+    await result(table('employer_application_alerts').update({read:true}).eq('read', false));
+    return render({keepPosition:true});
+  }
+  if (/^(job-editor-|draft-job-|format-job-)/.test(target)) {
+    return jobEditorAction(root.querySelector('form[data-form="job-editor"]'), target, id);
+  }
+  if (target === 'delete-job-draft') {
+    if (!window.confirm('Delete this draft?')) return;
+    await result(table('job_listing_drafts').delete().eq('id', id));
+    notify('Draft deleted.');
+    return render({keepPosition: true});
+  }
+  if (target.endsWith('-job-listing')) {
+    const operation = target.split('-')[0];
+    if (['delete','close','archive'].includes(operation) && !window.confirm(`${operation[0].toUpperCase() + operation.slice(1)} this listing?`)) return;
+    await rpc('manage_job_listing', {job_id: id, operation});
+    notify('Listing updated.');
+    return render({keepPosition: true});
+  }
   if (target === 'export-career-event') {
     const event = state.careerEvents.find((entry) => entry.id === id);
     if (event) exportCalendarEvent(event);
@@ -1252,9 +1535,20 @@ async function initialize() {
     document.getElementById('main')?.focus();
   });
   window.addEventListener('hashchange', () => {
+    const form = root.querySelector('form[data-form="job-editor"]');
+    const editor = jobEditors.get(form);
+    if (editor?.timer && !editor.submitting) {
+      void saveJobDraft(form).catch((error) => notify(error.message, true));
+    }
     state.cardOperation?.abort();
     if (state.sidebarMode) setSidebar('');
     void render({focus: true});
+  });
+  window.addEventListener('beforeunload', (event) => {
+    const editor = jobEditors.get(root.querySelector('form[data-form="job-editor"]'));
+    if (!editor?.timer && !editor?.submitting && !editor?.saving) return;
+    event.preventDefault();
+    event.returnValue = '';
   });
   if (cloud) {
     cloud.auth.onAuthStateChange((event, session) => {

@@ -210,13 +210,14 @@ function eventDetails(event) {
     ${event.location ? `<p>${html(event.location)}</p>` : ''}${event.description ? `<p class="prose">${html(event.description)}</p>` : ''}
     ${event.reminder_minutes ? `<p class="muted">Reminder: ${reminderOptions.find(([value]) => Number(value) === event.reminder_minutes)?.[1] ?? ''}</p>` : ''}
     <div class="actions">${meeting ? `<a class="button outline" href="${html(meeting)}" target="_blank" rel="noopener noreferrer">Join meeting</a>` : ''}
-      ${interview ? nav('applications?status=interview', 'View invitation', 'outline')
+      ${event.job_id ? nav('job?id=' + encodeURIComponent(event.job_id), 'Open vacancy', 'outline')
+        : interview ? nav('applications?status=interview', 'View invitation', 'outline')
         : nav('calendar?date=' + dayOf(event.starts_at) + '&edit=' + encodeURIComponent(event.id), 'Edit event', 'outline')}
       ${action('export-career-event', 'Export .ics', event.id, 'outline')}
     </div></article>`;
 }
 
-export function calendarPage(events, params, course = null) {
+export function calendarPage(events, params, course = null, recruitment = false) {
   const today = manilaDate();
   const dateParam = params.get('date');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam ?? '') && Number.isFinite(Date.parse(dateParam)) ? dateParam : course?.start_date ?? today;
@@ -228,18 +229,19 @@ export function calendarPage(events, params, course = null) {
   const weekStart = addDays(date, -weekday(date));
   const anchor = view === 'month' ? addDays(monthStart, -weekday(monthStart)) : view === 'week' ? weekStart : date;
   const moveMonth = (offset) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 10);
-  const calendarLink = (day, targetView = view) => 'calendar?' + new URLSearchParams({date: day, view: targetView, category});
+  const calendarLink = (day, targetView = view) => (recruitment ? 'recruitment-calendar?' : 'calendar?') + new URLSearchParams({date: day, view: targetView, category});
   const jump = view === 'week' ? 7 : view === 'agenda' ? 30 : 1;
   const visible = events.filter((event) => !category || event.category === category);
   const byDate = groupBy(visible, (event) => dayOf(event.starts_at));
   const agenda = view === 'agenda' ? visible.filter((event) => dayOf(event.starts_at) >= date && dayOf(event.starts_at) < addDays(date, 30)) : byDate.get(date) ?? [];
   const addCategory = ownEventTypes.some(([value]) => value === category) ? category : 'personal';
-  return heading('Calendar', 'Manage your schedule in Philippine time. Reminders appear in NURSYNC when you open the workspace.')
+  return heading(recruitment ? 'Recruitment Calendar' : 'Calendar', recruitment ? 'Application deadlines and interviews in Philippine time.'
+    : 'Manage your schedule in Philippine time. Reminders appear in NURSYNC when you open the workspace.')
     + `<form class="card career-toolbar" data-form="view-filters">
       ${select('view', 'Calendar view', [['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['agenda', '30-day agenda']], view)}
       ${field('date', 'Date', date, {type: 'date', required: true})}${select('category', 'Event category', [['', 'All categories'], ...eventOptions], category)}
       ${submit('Apply filters')}</form>
-      <div class="career-grid"><section class="card">
+      <div${recruitment ? '' : ' class="career-grid"'}><section class="card">
         <div class="actions">${nav(calendarLink(view === 'month' ? moveMonth(-1) : addDays(date, -jump)), 'Previous', 'outline')}
           ${nav(calendarLink(today), 'Today', 'outline')}${nav(calendarLink(view === 'month' ? moveMonth(1) : addDays(date, jump)), 'Next', 'outline')}</div>
         ${view === 'month' || view === 'week' ? `<div class="career-calendar">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => `<strong>${day}</strong>`).join('')}
@@ -251,7 +253,7 @@ export function calendarPage(events, params, course = null) {
           }).join('')}</div>` : ''}
         <h2>${view === 'agenda' ? '30-day agenda from ' : ''}${dateLabel(date)}</h2>
         ${agenda.map(eventDetails).join('') || empty('No events scheduled in this view.')}
-      </section><aside class="card"><h2>${selected ? 'Edit event' : course ? 'Add CPD activity' : 'Add an event'}</h2>
+      </section>${recruitment ? '' : `<aside class="card"><h2>${selected ? 'Edit event' : course ? 'Add CPD activity' : 'Add an event'}</h2>
         ${course && !selected ? `<p>Confirm the event times with ${html(course.provider)}. Saving creates a calendar entry. Register with the provider separately.</p>
           ${safeUrl(course.registration_url) ? `<a href="${html(safeUrl(course.registration_url))}" target="_blank" rel="noopener noreferrer">Open program source</a>` : ''}` : ''}
         <form data-form="career-event" data-id="${selected?.id ?? ''}">
@@ -267,7 +269,7 @@ export function calendarPage(events, params, course = null) {
           ${field('cpd_units', 'Self-recorded units (completed CPD only)', selected?.cpd_units, {type: 'number', min: 0, upper: 999.99, step: '0.01'})}
           <div class="actions">${submit('Save event')}${selected ? action('delete-career-event', 'Delete event', selected.id, 'outline') : ''}</div>
         </form>
-      </aside></div>`;
+      </aside>`}</div>`;
 }
 
 export function exportCalendarEvent(event) {
