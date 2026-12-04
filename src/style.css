@@ -504,6 +504,12 @@ textarea { min-height: 6.2rem; resize: vertical; }
 }
 .catalog-card-photo.photo-team { object-position: center 54%; }
 .catalog-card-photo.photo-uncropped { object-fit: contain; object-position: center; }
+.card:not(.catalog-card) .vacancy-photo { border-radius: .65rem; margin-bottom: .85rem; height: clamp(9rem, 22vw, 16rem); }
+.vacancy-fields { min-inline-size: 0; margin: 0 0 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; }
+.vacancy-fields legend { padding-inline: .3rem; font-weight: 750; }
+.vacancy-fields > :last-child { margin-bottom: 0; }
+.vacancy-contact { margin-top: 1rem; overflow-wrap: anywhere; }
+.vacancy-contact ul { margin: .35rem 0 0; padding-inline-start: 1.2rem; }
 .job-site-photo { margin: 0; }
 .job-site-photo figcaption { padding: .3rem .75rem; font-size: .75rem; color: var(--muted); }
 .job-board-results .catalog-card-photo { height: clamp(9rem, 16vw, 13rem); }

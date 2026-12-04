@@ -7,7 +7,7 @@ import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc,
 import {liveView, pageBindings} from './live.js';
 import {browserUrl, cvFromProfile, isToken, matchJobs, safeUrl} from './model.js';
 import {accessPage, alertsPage, careerPage, contactPage, cpdList, cpdPage, cpdSwipePage, faqPage, home, legalPage, settingsPage} from './public-pages.js';
-import {applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
+import {applicationDecisionMessages, applicationsPage, employerPage, externalJobRecord, jobCards, jobLeadCards, jobPage, jobsPage, joobleCards, matchesPage, profilePage, swipePage} from './recruitment.js';
 import {cvDocument, cvPage, downloadCV, nfcPage, nfcPreview, readCV, renderQR} from './resume.js';
 import {empty, gate, heading, html, nav, submit, values} from './ui.js';
 
@@ -24,6 +24,7 @@ const routes = new Set([
   'calendar', 'activity', 'insights',
 ]);
 const swipeRoutes = new Set(['swipe', 'cpd-swipe']);
+const decisionDrafts = new WeakMap();
 const primary = [
   ['home', 'Home'], ['jobs', 'Find Jobs'], ['cv', 'CV Creator'], ['nfc', 'My NFC Card'],
   ['cpd', 'CPD Finder'], ['career', 'Career Hub'], ['faq', 'FAQ'], ['contact', 'Contact Us'],
@@ -642,13 +643,13 @@ function clearAccount() {
   Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], tracked: null, careerEvents: [], unreadAlerts: 0, recentAlerts: [], recovery: false});
 }
 
-async function processPhoto(file) {
+async function processPhoto(file, maxDimension = 480) {
   if (file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new Error('Choose a JPEG, PNG, or WebP image up to 10 MB.');
   }
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const canvas = Object.assign(document.createElement('canvas'), {
       width: Math.max(1, Math.round(bitmap.width * scale)), height: Math.max(1, Math.round(bitmap.height * scale)),
     });
@@ -656,8 +657,9 @@ async function processPhoto(file) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const photo = canvas.toDataURL('image/jpeg', 0.78);
-    if (photo.length > 240000) throw new Error('Choose a smaller profile picture.');
+    let photo = canvas.toDataURL('image/jpeg', 0.78);
+    if (photo.length > 240000 && maxDimension > 480) photo = canvas.toDataURL('image/jpeg', 0.58);
+    if (photo.length > 240000) throw new Error('Choose a smaller image.');
     return photo;
   } finally {
     bitmap.close();
@@ -716,19 +718,28 @@ async function mutate(form, data) {
     return 'Interview response sent.';
   }
   if (target === 'post-job') {
-    const skills = [...new Set(data.skills.split(',').map((skill) => skill.trim()).filter(Boolean))];
+    const {listing_photo, ...vacancy} = data;
+    const skills = [...new Set(vacancy.skills.split(',').map((skill) => skill.trim()).filter(Boolean))];
     if (skills.length > 25) throw new Error('Enter up to 25 skills.');
-    await result(table('jobs').insert({...data, skills, min_years: Number(data.min_years), company: state.member.verified_organization}));
+    if (vacancy.contact_url && !safeUrl(vacancy.contact_url)) throw new Error('Enter a valid HTTPS recruitment website.');
+    if (vacancy.contact_phone && (!/^[+0-9(). -]{3,60}$/.test(vacancy.contact_phone) || !/\d/.test(vacancy.contact_phone))) {
+      throw new Error('Enter a recruiting phone number using digits, spaces, or standard phone punctuation.');
+    }
+    const photo = listing_photo?.size ? await processPhoto(listing_photo, 900) : null;
+    await result(table('jobs').insert({...vacancy, skills, min_years: Number(data.min_years),
+      company: state.member.verified_organization, listing_photo: photo}));
     return 'Vacancy submitted for review.';
   }
   if (target === 'application-status') {
     const meeting = data.next_status === 'interview';
+    if (!data.decision_message) throw new Error('Enter a message for the applicant.');
     await rpc('change_application', {
       application: id, next_status: data.next_status,
       meeting_at: meeting && data.meeting_at ? data.meeting_at + '+08:00' : null,
       meeting_message: meeting ? data.meeting_message : null,
+      decision_message: data.decision_message,
     });
-    return meeting ? 'Interview invitation sent in NURSYNC.' : 'Application status updated.';
+    return meeting ? 'Interview invitation sent in NURSYNC.' : 'Application status and message saved.';
   }
   if (target === 'ticket') {
     await rpc('open_ticket', {contact_email: data.contact_email || null, topic: data.topic, title: data.title, details: data.details});
@@ -846,10 +857,20 @@ function handleInput(event) {
 }
 
 function updateInterview(form) {
-  const required = form.elements.next_status.value === 'interview';
+  const status = form.elements.next_status.value;
+  const required = status === 'interview';
   form.querySelector('[data-interview]').hidden = !required;
   form.elements.meeting_at.required = required;
   form.elements.meeting_message.required = required;
+  const previous = form.dataset.messageStatus;
+  if (previous && previous !== status) {
+    const drafts = decisionDrafts.get(form) ?? new Map();
+    const message = form.elements.decision_message;
+    drafts.set(previous, message.value);
+    message.value = drafts.get(status) ?? applicationDecisionMessages[status];
+    decisionDrafts.set(form, drafts);
+  }
+  form.dataset.messageStatus = status;
 }
 
 async function copyField(id) {

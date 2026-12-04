@@ -1,4 +1,6 @@
 import {dateLabel, safeUrl} from './model.js';
+import {uploadedJobPhoto} from './listing-photos.js';
+import {recruitmentContact} from './recruitment.js';
 import {action, badge, checkbox, empty, external, field, heading, html, select, stateLabel, submit} from './ui.js';
 
 function memberCard(member) {
@@ -28,9 +30,11 @@ function memberCard(member) {
 function reviewCard(job) {
   const decisions = job.status === 'pending' ? [['published', 'Publish'], ['declined', 'Decline']] : [['closed', 'Close vacancy']];
   return `<details class="row"><summary>${html(job.title)} · ${html(job.company)} · ${stateLabel(job.status)}</summary>
+    ${uploadedJobPhoto(job)}
     <p>${html(job.location)} · ${html(job.work_type)}${job.salary ? ' · ' + html(job.salary) : ''}</p>
     <p class="prose">${html(job.description)}</p><h3>Qualifications</h3><p class="prose">${html(job.qualifications)}</p>
     ${job.skills.length ? `<p>${job.skills.map(html).join(', ')}</p>` : ''}
+    ${recruitmentContact(job)}
     <form data-form="review-job" data-id="${job.id}">${select('decision', 'Decision', decisions)}
       ${field('note', 'Note to employer (optional)', '', {type: 'textarea', max: 2000})}${submit('Save decision')}
     </form>

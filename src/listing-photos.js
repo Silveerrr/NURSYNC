@@ -62,7 +62,16 @@ function listingPhoto(title, subjects, fallback) {
   return `<img class="catalog-card-photo photo-${subject}" src="${photos[subject]}" alt="" loading="lazy" decoding="async">`;
 }
 
-export function jobPhoto({title, company = '', location = ''}, position = 0) {
+export function uploadedJobPhoto(job) {
+  const photo = job.listing_photo;
+  return typeof photo === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)
+    ? `<img class="catalog-card-photo vacancy-photo" src="${photo}" alt="" loading="lazy" decoding="async">` : '';
+}
+
+export function jobPhoto(job, position = 0) {
+  const upload = uploadedJobPhoto(job);
+  if (upload) return upload;
+  const {title, company = '', location = ''} = job;
   let employer = company.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/ (incorporated|inc)$/, '');
   if (employer === 'the medical city' && /\b(?:pasig|ortigas)\b/i.test(location) && !/\bclinic\b/i.test(title)) {
     employer = 'the medical city ortigas';

@@ -187,7 +187,7 @@ export function alertsPage(notifications, params) {
   const search = (params.get('search') ?? '').slice(0, 120);
   const categoryOf = (entry) => entry.category === 'calendar' ? 'calendar' : entry.message.startsWith('Interview invitation') ? 'interview' : 'application';
   const rows = notifications.filter((entry) => (!unread || !entry.read) && (!category || categoryOf(entry) === category)
-    && entry.message.toLowerCase().includes(search.toLowerCase()));
+    && [entry.message, entry.detail].join(' ').toLowerCase().includes(search.toLowerCase()));
   const page = Math.min(Math.max(1, Number.parseInt(params.get('page'), 10) || 1), Math.max(1, Math.ceil(rows.length / 20)));
   const link = (number) => 'alerts?' + new URLSearchParams({page: String(number), search, category, status: unread ? 'unread' : ''});
   return heading('Notifications', '', `<div class="actions">${nav('settings', 'Preferences', 'outline')}
@@ -200,7 +200,8 @@ export function alertsPage(notifications, params) {
       const kind = categoryOf(entry);
       return `<section class="card listing">
         <div><h2>${kind === 'calendar' ? 'Calendar reminder' : kind === 'interview' ? 'Interview invitation' : 'Application update'}</h2>
-          <p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p><p class="muted">${dateLabel(entry.created_at, true)}</p></div>
+          <p>${html(entry.message)} ${entry.read ? '' : badge('New')}</p>
+          ${entry.detail ? `<p class="prose">${html(entry.detail)}</p>` : ''}<p class="muted">${dateLabel(entry.created_at, true)}</p></div>
         <div class="actions">${kind === 'calendar' ? nav('calendar?view=agenda', 'View calendar', 'outline')
           : nav(kind === 'interview' ? 'applications?status=interview' : 'applications', 'View applications', 'outline')}
           ${entry.read ? '' : action('read-alert', 'Mark as read', entry.id)}

@@ -37,6 +37,7 @@ let catalogPublished = true;
 let sourceListings = false;
 let adminMode = false;
 let employerMode = false;
+let postedVacancy;
 const jobApplications = [];
 const adminAccounts = Array.from({length: 12}, (_, index) => ({
   id: '40000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
@@ -159,8 +160,12 @@ try {
         ...(body.from_card && cv.share_card_photo ? {photo} : {}),
       } : null;
     } else if (path === '/rest/v1/jobs') {
+      const params = new URL(request.url()).searchParams;
+      if (request.method() === 'POST') postedVacancy = {...body, id: '80000000-0000-4000-8000-000000000001', status: 'pending', employer_id: id};
       data = catalogPublished && !adminMode ? [{id: shareId, title: 'Staff nurse', company: 'Teaching Clinic', location: 'Manila', work_type: 'Full-time',
         market: 'Philippines', skills: ['BLS'], min_years: 2, status: 'published', employer_id: id}] : [];
+      if (postedVacancy && (employerMode || postedVacancy.status === 'published')) data.push(postedVacancy);
+      if (params.has('id')) data = data.filter((job) => params.get('id') === 'eq.' + job.id);
     } else if (path === '/rest/v1/job_leads') {
       data = sourceListings ? [{id: 1, title: 'Nurse I', company: 'Valenzuela Medical Center', location: 'Valenzuela City',
         work_type: 'Plantilla', salary: 'Salary Grade 15', deadline: days, qualifications: 'BS Nursing',
@@ -177,6 +182,11 @@ try {
       jobApplications.push({id: cardId, job_id: body.job, candidate: 'Ada Cruz, RN', candidate_email: 'ada@example.test',
         created_at: days, note: body.cover_note, status: 'submitted', jobs: {title: 'Staff nurse'}});
       data = cardId;
+    } else if (path === '/rest/v1/rpc/change_application') {
+      const application = jobApplications.find(({id}) => id === body.application);
+      Object.assign(application, {status: body.next_status, decision_message: body.decision_message});
+      alerts.push({id: application.id, message: 'Application update for Staff nurse', detail: body.decision_message, created_at: days});
+      data = null;
     } else if (path === '/rest/v1/career_events') {
       if (request.method() === 'POST') calendarEvents.push({id: cardId, ...body});
       if (request.method() === 'DELETE') calendarEvents.length = 0;
@@ -789,7 +799,43 @@ try {
   await shown(page.getByRole('heading', {name: 'Applicant pipeline'}));
   await page.getByRole('link', {name: 'View vacancy · 2 applicants'}).click();
   await shown(page.getByRole('heading', {name: 'Applicants', exact: true}));
+  await page.getByText('Ada Cruz, RN', {exact: true}).click();
+  const applicant = page.locator('details.applicant[open]');
+  const status = applicant.getByLabel('Update application status');
+  const message = applicant.getByLabel('Message to applicant');
+  await status.selectOption('declined');
+  assert.match(await message.inputValue(), /sorry/);
+  const decision = 'Thank you, Ada. We are sorry that we cannot move forward this time.';
+  await message.fill(decision);
+  await status.selectOption('shortlisted');
+  assert.match(await message.inputValue(), /shortlisted/);
+  await status.selectOption('declined');
+  assert.equal(await message.inputValue(), decision);
+  await applicant.getByRole('button', {name: 'Save status'}).click();
+  await shown(page.getByText('Application status and message saved.', {exact: true}));
+  await page.goto(base + '#employer');
+  const postForm = page.locator('form[data-form="post-job"]');
+  await postForm.getByLabel('Job title').fill('Nursing supervisor');
+  await postForm.getByLabel('City, province, or country').fill('Manila');
+  await postForm.getByLabel('Job description').fill('Coordinate shift assignments.');
+  await postForm.getByLabel('Required qualifications').fill('Active nursing license.');
+  await postForm.getByLabel('Recruiter or department').fill('Nursing HR');
+  await postForm.getByLabel('Recruiting email').fill('recruiting@example.test');
+  await postForm.getByLabel('Recruiting phone').fill('+63 2 1234 5678');
+  await postForm.getByLabel('Upload a listing photo (optional)').setInputFiles({name: 'vacancy.jpg', mimeType: 'image/jpeg', buffer: portrait});
+  await postForm.getByRole('button', {name: 'Submit vacancy for review'}).click();
+  await shown(page.getByText('Vacancy submitted for review.', {exact: true}));
+  assert.match(postedVacancy.listing_photo, /^data:image\/jpeg;base64,/);
+  postedVacancy.status = 'published';
   employerMode = false;
+  await page.goto(base + '#job?id=' + postedVacancy.id);
+  await shown(page.getByRole('link', {name: 'recruiting@example.test'}));
+  await page.locator('.vacancy-photo').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('.vacancy-photo')?.naturalWidth > 0);
+  await page.goto(base + '#applications');
+  await shown(page.getByText(decision, {exact: false}));
+  await page.goto(base + '#alerts');
+  await shown(page.getByText(decision, {exact: true}));
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');

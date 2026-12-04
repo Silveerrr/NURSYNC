@@ -1,7 +1,7 @@
 import {applicationStatuses, dateLabel, manilaDate, nextApplicationStatuses, safeUrl} from './model.js';
 import {cvDocument} from './resume.js';
 import {sampleJobs} from './catalog-examples.js';
-import {jobPhoto} from './listing-photos.js';
+import {jobPhoto, uploadedJobPhoto} from './listing-photos.js';
 import {swipeDeck} from './swipe.js';
 import {action, badge, checkbox, empty, field, heading, html, nav, select, stateLabel, submit} from './ui.js';
 
@@ -9,6 +9,27 @@ const markets = ['Philippines', 'International'];
 const workTypes = ['Full-time', 'Part-time', 'Contract'];
 const vacancyDetails = (job) => `<p class="muted">${html(job.company)} · ${html(job.location)} · ${html(job.work_type)}${job.salary ? ' · ' + html(job.salary) : ''}</p>`;
 const vacancyLink = (id) => 'job?id=' + encodeURIComponent(id);
+const decisionNote = (item) => item.decision_message
+  ? `<p class="prose"><strong>Message from the employer</strong><br>${html(item.decision_message)}</p>` : '';
+
+export const applicationDecisionMessages = {
+  reviewing: 'Thank you for applying. We are reviewing your application and will let you know when we have an update.',
+  shortlisted: 'Thank you for applying. You’ve been shortlisted for this role. We’ll contact you about the next steps.',
+  interview: 'Thank you for applying. We’d like to invite you for an interview. Please review the schedule and instructions below.',
+  hired: 'Congratulations! We’re pleased to confirm your selection for this role. We’ll contact you about the next steps.',
+  declined: 'Thank you for taking the time to apply. We’re sorry that we won’t be moving forward with your application. We appreciate your interest and wish you the best in your job search.',
+};
+
+export function recruitmentContact(job) {
+  const website = safeUrl(job.contact_url);
+  const contacts = [
+    job.contact_name ? html(job.contact_name) : '',
+    job.contact_email ? `<a href="mailto:${encodeURIComponent(job.contact_email).replace('%40', '@')}">${html(job.contact_email)}</a>` : '',
+    job.contact_phone ? `<a href="tel:${html(job.contact_phone.replace(/[^+0-9]/g, ''))}">${html(job.contact_phone)}</a>` : '',
+    website ? `<a href="${html(website)}" target="_blank" rel="noopener noreferrer">Recruitment website</a>` : '',
+  ].filter(Boolean);
+  return contacts.length ? `<section class="vacancy-contact"><h3>Recruiting contacts</h3><ul>${contacts.map((value) => `<li>${value}</li>`).join('')}</ul></section>` : '';
+}
 const interviewResponses = {accepted: 'Accepted', declined: 'Declined', reschedule: 'New time requested'};
 const interview = (item, canRespond = false) => item.interview_at && item.status === 'interview' ? `<div class="interview"><h3>Interview invitation</h3>
   <p>${dateLabel(item.interview_at, true)} Manila time</p><p class="prose">${html(item.interview_message)}</p>
@@ -132,16 +153,17 @@ export function jobPage(job, member, application, cv, saved, applicants = null) 
   const owner = member?.role === 'employer' && member.id === job.employer_id;
   return heading(html(job.title), '', owner
     ? nav('employer', 'Employer Dashboard', 'secondary') : nav('jobs', 'All jobs', 'secondary'))
-    + `<div class="work-grid"><article class="card">${vacancyDetails(job)}${badge(stateLabel(job.status))}
+    + `<div class="work-grid"><article class="card">${uploadedJobPhoto(job)}${vacancyDetails(job)}${badge(stateLabel(job.status))}
       <h2 class="spaced">Job description</h2><p class="prose">${html(job.description)}</p>
       <h2>Qualifications</h2><p class="prose">${html(job.qualifications)}</p>
       ${job.min_years ? `<p>Minimum experience: ${job.min_years} years</p>` : ''}
       ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
+      ${recruitmentContact(job)}
     </article>${owner ? `<section class="card"><h2>Applicants</h2>
       ${applicants === null ? empty('Your employer account must be active and verified for the organization on this vacancy to review applications.')
         : applicants.length ? applicants.map(applicantCard).join('') : empty('No applications for this vacancy yet.')}
     </section>` : `<section class="card"><h2>Application</h2>
-      ${application ? `<p>${badge(applicationStatuses[application.status])}</p>${interview(application)}${nav('applications', 'My applications', 'secondary')}`
+      ${application ? `<p>${badge(applicationStatuses[application.status])}</p>${decisionNote(application)}${interview(application)}${nav('applications', 'My applications', 'secondary')}`
         : !published ? empty('This vacancy is closed to new applications.')
         : nurse ? `<form data-form="apply" data-id="${job.id}">
           <p>Your name and verified account email will be shared with this employer.</p>
@@ -191,7 +213,7 @@ export function applicationsPage(applications, external, status = '') {
     + (applications.length ? applications.map((item) => `<section class="card">
       <div class="listing"><div><h2>${html(item.jobs?.title ?? 'Vacancy')}</h2><p>${html(item.jobs?.company)} · Sent ${dateLabel(item.created_at)}</p></div>
       <div>${badge(applicationStatuses[item.status])}</div></div>
-      ${interview(item, Object.hasOwn(item, 'interview_response'))}
+      ${decisionNote(item)}${interview(item, Object.hasOwn(item, 'interview_response'))}
       <div class="actions">${nav(vacancyLink(item.job_id), 'View vacancy', 'outline')}
         ${nextApplicationStatuses[item.status] ? action('withdraw', 'Withdraw application', item.id, 'danger') : ''}</div>
     </section>`).join('') : empty(filtered ? 'No applications have this status.' : 'You have no submitted applications.'));
@@ -262,7 +284,19 @@ export function employerPage(member, jobs, applications) {
         ${field('qualifications', 'Required qualifications', '', {type: 'textarea', max: 5000, required: true})}
         ${field('skills', 'Required skills (comma separated)', '', {max: 1000})}
         ${field('min_years', 'Minimum years of experience', '0', {type: 'number', min: 0, upper: 80, step: 1, required: true})}
-        ${field('salary', 'Compensation (optional)', '', {max: 150})}${submit('Submit vacancy for review')}
+          ${field('salary', 'Compensation (optional)', '', {max: 150})}
+          <fieldset class="vacancy-fields"><legend>Recruiting contacts</legend>
+            <p class="muted">Optional. These details appear on the public vacancy after approval.</p>
+            ${field('contact_name', 'Recruiter or department', '', {max: 150})}
+            ${field('contact_email', 'Recruiting email', '', {type: 'email', max: 254})}
+            ${field('contact_phone', 'Recruiting phone', '', {type: 'tel', max: 60})}
+            ${field('contact_url', 'Recruitment website (HTTPS)', '', {type: 'url', max: 500})}
+          </fieldset>
+          <fieldset class="vacancy-fields"><legend>Listing photo</legend>
+            <label class="field"><span>Upload a listing photo (optional)</span><input type="file" name="listing_photo" accept="image/jpeg,image/png,image/webp"></label>
+            <p class="muted">Choose a JPEG, PNG, or WebP image up to 10 MB. It will appear on the vacancy card after approval.</p>
+          </fieldset>
+          ${submit('Submit vacancy for review')}
         </form>` : `<p>Verification status ${badge(stateLabel(member.employer_status))}</p>
           <p>Complete your employer profile so the NURSYNC team can review your organization.</p>${nav('profile', 'Complete employer profile')}`}
       </section>
@@ -287,9 +321,10 @@ function applicantCard(item) {
     <p>Applied ${dateLabel(item.created_at)} · <a href="mailto:${encodeURIComponent(item.candidate_email)}">${html(item.candidate_email)}</a></p>
     ${item.note ? `<p class="prose">${html(item.note)}</p>` : ''}
     ${item.cv ? `<details><summary>View attached CV</summary>${cvDocument(item.cv)}</details>` : '<p>No CV attached.</p>'}
-    ${interview(item)}
+    ${decisionNote(item)}${interview(item)}
     ${next ? `<form data-form="application-status" data-id="${item.id}">
       ${select('next_status', 'Update application status', next.map((status) => [status, status === 'interview' ? 'Send interview invitation' : applicationStatuses[status]]))}
+      ${field('decision_message', 'Message to applicant', applicationDecisionMessages[next[0]], {type: 'textarea', max: 2000, required: true})}
       <div data-interview hidden>
         ${field('meeting_at', 'Interview date and time (Manila time)', '', {type: 'datetime-local'})}
         ${field('meeting_message', 'Interview location or link and instructions', '', {type: 'textarea', max: 2000})}
