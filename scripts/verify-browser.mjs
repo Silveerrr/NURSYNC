@@ -365,6 +365,22 @@ try {
   assert.equal(await page.getByLabel('Professional summary').inputValue(), 'Updated CV for cross-device sharing.');
   await shown(page.locator('#cv-preview .resume-nursing'));
   await checkCvPreview('Live preview');
+  await page.setViewportSize({width: 1440, height: 900});
+  const cvLayout = () => page.locator('.cv-grid').evaluate((grid) => {
+    const [editor, preview] = [...grid.children].map((panel) => panel.getBoundingClientRect());
+    const [name, headline] = [...grid.querySelector('.cv-field-grid').querySelectorAll('.field')].slice(0, 2)
+      .map((field) => field.getBoundingClientRect());
+    return {
+      usesWidth: grid.getBoundingClientRect().width >= innerWidth * .9,
+      editorWider: editor.width > preview.width,
+      fieldsSideBySide: name.top === headline.top && headline.left > name.left,
+      previewSticky: getComputedStyle(grid.lastElementChild).position === 'sticky',
+    };
+  });
+  assert.deepEqual(await cvLayout(), {usesWidth: true, editorWider: true, fieldsSideBySide: true, previewSticky: true});
+  await page.setViewportSize({width: 390, height: 780});
+  assert.deepEqual(await cvLayout(), {usesWidth: true, editorWider: false, fieldsSideBySide: false, previewSticky: false});
+  await page.setViewportSize({width: 1280, height: 720});
   const nursingPdfPending = page.waitForEvent('download');
   await page.getByRole('button', {name: 'Download PDF'}).click();
   const nursingPdf = await nursingPdfPending;

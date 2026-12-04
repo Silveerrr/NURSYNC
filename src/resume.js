@@ -59,11 +59,13 @@ export function cvPage(document, authenticated, cloudReady, revision) {
     authenticated ? '' : nav('login?next=cv', 'Log in to save', 'secondary'))
     + `<div class="work-grid cv-grid">
       <section class="card"><form data-form="cv" data-revision="${revision ?? ''}">
-        ${select('template', 'Template', Object.entries(templates), document.template)}
+        <div class="cv-template-tools">
+          ${select('template', 'Template', Object.entries(templates), document.template)}
+          ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
+        </div>
         ${authenticated ? '<p class="muted">Save your CV to apply template changes to your existing NFC and CV links.</p>' : ''}
-        ${authenticated ? action('profile-to-cv', 'Fill from nurse profile') : ''}
         ${cvGroups.map(({title, fields}) => `<fieldset class="cv-fields"><legend>${title}</legend>
-          ${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}
+          <div class="cv-field-grid">${fields.map((item) => field(item.name, item.label, document.data[item.name], item)).join('')}</div>
         </fieldset>`).join('')}
         <div class="actions">${authenticated ? submit('Save CV')
           + '<button class="button secondary" type="submit" value="share">Save and share CV</button>' : ''}
