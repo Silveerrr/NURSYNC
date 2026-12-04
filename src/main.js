@@ -4,7 +4,8 @@ import wordmark from './assets/nursync-wordmark.png';
 import {adminPage} from './admin.js';
 import {alertKind, alertTitle, celebrateHire, playSound, setSound, soundEnabled, unlockSound} from './feedback.js';
 import {jobEditorPage, jobEditorPreview, jobListingsPage, listingEditorData, listingPayload} from './job-listing.js';
-import {cardOrder, hasPlus, membershipPage, premiumLink, purchaseAdmin} from './membership.js';
+import {cardOrder, hasPlus, membershipPage, premiumLink, purchaseAdmin, reviewCardOrder, showCardReceipt} from './membership.js';
+import {deliveryPin, mountDeliveryMap} from './delivery-map.js';
 import {activityPage, calendarPage, dashboardPage, exportCalendarEvent, insightsPage, scheduledEvents} from './career-workspace.js';
 import {clearOtpCallback, cloud, config, otpCallback, requireCloud, result, rpc, table} from './data.js';
 import {liveView, pageBindings} from './live.js';
@@ -835,10 +836,14 @@ async function mutate(form, data) {
     await rpc('set_cv_sharing', sharing);
     return data.visible ? 'CV sharing is enabled.' : 'Your CV is private.';
   }
-  if (target === 'purchase-plus' || target === 'purchase-card') {
-    const card = target === 'purchase-card';
-    await rpc('request_purchase',{product:card ? 'card' : 'plus', method:card ? data.method : 'membership',
-      contact_phone:card ? data.phone : '', delivery_address:card && data.method === 'delivery' ? data.address : ''});
+  if (target === 'purchase-card') {
+    const pin = data.method === 'delivery' ? deliveryPin(data.pin) : null;
+    await rpc('request_nfc_card',{method:data.method, contact_phone:data.phone, delivery_address:pin ? data.address : '',
+      selected_design:data.design, pin_lat:pin?.lat ?? null, pin_lng:pin?.lng ?? null});
+    return 'Order received. Check Subscription for updates.';
+  }
+  if (target === 'purchase-plus') {
+    await rpc('request_purchase',{product:'plus', method:'membership', contact_phone:'', delivery_address:''});
     return 'Request submitted. Check Subscription for updates.';
   }
   if (target === 'resolve-purchase') {
@@ -958,6 +963,10 @@ async function handleSubmit(event) {
   const auth = authPages.has(target) || ['password', 'delete-account'].includes(target);
   const controls = [...form.querySelectorAll('button[type="submit"]')];
   const data = values(form);
+  if (target === 'purchase-card') {
+    try { if (!await reviewCardOrder(form, data) || !form.isConnected) return; }
+    catch (error) { return notify(error.message, true); }
+  }
   controls.forEach((button) => { button.disabled = true; });
   state.pending += 1;
   try {
@@ -971,6 +980,7 @@ async function handleSubmit(event) {
         else if (target === 'career-event') go('calendar?' + new URLSearchParams({date: data.start.slice(0, 10), view: 'day'}));
         else await render({keepPosition: true});
       }
+      if (target === 'purchase-card') showCardReceipt(data.method === 'delivery');
       notify(feedback);
     }
   } catch (error) {
@@ -1028,6 +1038,8 @@ function handleInput(event) {
     const delivery = input.value === 'delivery';
     form.querySelector('[data-delivery-address]').hidden = !delivery;
     form.elements.address.required = delivery;
+    form.elements.pin.required = delivery;
+    if (delivery) void mountDeliveryMap(form);
   }
   if (form.dataset.form === 'sharing' && input.name === 'card_photo' && event.type === 'change') {
     root.querySelector('#nfc-cv-preview').innerHTML = nfcPreview(state.cv, input.checked);

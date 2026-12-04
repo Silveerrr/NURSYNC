@@ -85,6 +85,8 @@ For local development, copy `.env.example` to `.env.local`. On Vercel, use the p
 | Variable | Value |
 | --- | --- |
 | `VITE_SUPABASE_URL` | The team's HTTPS Supabase project URL. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser key for the NFC delivery map. Enable Maps JavaScript API and restrict the key to your site's HTTPS referrers. Without a key, customers can open Google Maps and paste the pin coordinates. |
+| `VITE_GOOGLE_MAPS_MAP_ID` | Optional Google Maps JavaScript map ID for the delivery map's advanced marker. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase browser key beginning with `sb_publishable_`. Keep service credentials in Supabase or the relevant backend service. |
 | `VITE_PUBLIC_ORIGIN` | The public HTTPS origin for CV URLs. If omitted, the app uses its current origin. |
 | `VITE_SUPPORT_EMAIL` | The team's official support email when ready. Used in the FAQ and Contact Us. |

@@ -97,6 +97,31 @@ p { margin: 0 0 .75rem; }
 .premium-promotion { background: #f2faf4; border-color: #c8e5d1; }
 .premium-promotion p { margin-bottom: 0; }
 .premium-promotion .button { flex-shrink: 0; min-height: 44px; }
+.nfc-design-field { border: 0; margin: 0 0 1rem; padding: 0; min-width: 0; }
+.nfc-design-field legend { font-weight: 750; margin-bottom: .5rem; }
+.nfc-design-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: .7rem; }
+.nfc-design-choice { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .45rem; padding: .55rem; border: 1px solid var(--line); border-radius: .75rem; cursor: pointer; }
+.nfc-design-choice:has(input:checked) { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.nfc-design-choice input { grid-row: 2; accent-color: var(--teal); }
+.nfc-design-art { grid-column: 1 / -1; position: relative; display: grid; align-content: space-between; padding: 9%; border-radius: .65rem; aspect-ratio: 1.586; overflow: hidden; }
+.nfc-design-art strong { font-size: clamp(1.15rem, 3vw, 1.6rem); letter-spacing: -.045em; }
+.nfc-design-art small { font-size: .72rem; font-weight: 650; }
+.nfc-art-tap { position: absolute; right: 9%; top: 13%; font-weight: 750; letter-spacing: .07em; }
+.nfc-art-clinical-teal { background: radial-gradient(ellipse at bottom right, #087f81 0%, #096b65 37%, #0b4643 78%); color: #fff; }
+.nfc-art-midnight { background: repeating-linear-gradient(135deg,#122437 0,#122437 13px,#253953 14px,#122437 15px); color: #e4f0ff; }
+.nfc-art-pearl { background: radial-gradient(ellipse at bottom right,#b4e0d7 0%,#e5f3ed 40%,#fff8e8 77%); color: #124c45; }
+.delivery-map { min-height: 17rem; border-radius: .75rem; margin-bottom: .75rem; }
+[data-delivery-address] > a { margin-bottom: .7rem; }
+.nfc-order-review.card { width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto; margin: auto; color: var(--ink); }
+.nfc-order-review::backdrop { background: rgb(13 36 33 / 58%); }
+.nfc-order-summary { display: grid; grid-template-columns: max-content 1fr; gap: .5rem .85rem; }
+.nfc-order-summary dt { font-weight: 750; }
+.nfc-order-summary dd { margin: 0; overflow-wrap: anywhere; }
+.nfc-order-receipt { position: fixed; z-index: 101; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(13 36 33 / 58%); }
+.nfc-order-receipt .card { width: min(100%,28rem); text-align: center; margin: 0; animation: nfc-receipt-in .35s ease-out both; }
+.nfc-receipt-check { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; color: white; background: #147342; font-weight: 800; font-size: 1.45rem; margin-bottom: .55rem; }
+@keyframes nfc-receipt-in { from { transform: scale(.93); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nfc-order-receipt .card { animation: none; } }
 @media (max-width: 900px) {
   .nurse-shell .topbar { flex-wrap: wrap; }
   .topbar .premium-header-desktop { display: none; }

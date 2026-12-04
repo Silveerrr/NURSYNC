@@ -53,6 +53,7 @@ Object.assign(process.env, {
   VITE_SUPABASE_URL: projectUrl,
   VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
   VITE_PUBLIC_ORIGIN: publicOrigin,
+  VITE_GOOGLE_MAPS_API_KEY: 'browser-fixture-maps-key',
 });
 const server = await createServer({
   configFile: false,
@@ -64,6 +65,15 @@ try {
   const base = server.resolvedUrls.local[0];
   browser = await chromium.launch({executablePath, headless: true});
   const context = await browser.newContext({acceptDownloads: true});
+  await context.route('https://maps.googleapis.com/maps/api/js?**', (route) => route.fulfill({contentType:'application/javascript', body:`
+    window.google = {maps: {
+      Map: class { constructor(node) { this.node = node } addListener(type, callback) {
+        this.node.addEventListener(type, () => callback({latLng:{toJSON:()=>({lat:14.33,lng:120.95})}}));
+      } panTo() {} },
+      marker: {AdvancedMarkerElement: class {}},
+    }};
+    window.nursyncDeliveryMapsReady();
+  `}));
   const channels = new Map();
   async function wireRealtime(browserContext) {
     await browserContext.routeWebSocket('wss://nursync-browser-test.example.test/realtime/v1/websocket?**', (socket) => {
@@ -142,9 +152,11 @@ try {
       data = adminAccounts.map((account) => ({id: account.id, name: account.nurseName}));
     } else if (path === '/rest/v1/purchase_requests') {
       data = purchaseRequests;
-    } else if (path === '/rest/v1/rpc/request_purchase') {
-      purchaseRequests.push({id:cardId,item:body.product,fulfillment:body.method,price_pesos:149,status:'pending',created_at:days});
+    } else if (path === '/rest/v1/rpc/request_nfc_card') {
+      purchaseRequests.push({id:cardId,item:'card',fulfillment:body.method,price_pesos:149,status:'pending',created_at:days,
+        card_design:body.selected_design,delivery_lat:body.pin_lat,delivery_lng:body.pin_lng});
       assert.equal(body.delivery_address,'Sample delivery address');
+      assert.deepEqual([body.selected_design,body.pin_lat,body.pin_lng],['pearl',14.33,120.95]);
       data = cardId;
     } else if (path === '/rest/v1/profiles') {
       if (request.method() === 'PATCH') {
@@ -941,8 +953,21 @@ try {
   await page.getByLabel('How to get your card').selectOption('delivery');
   await page.getByLabel('Contact phone',{exact:true}).fill('09123456789');
   await page.getByLabel('Delivery address').fill('Sample delivery address');
-  await page.getByRole('button',{name:'Request NFC card',exact:true}).click();
-  await shown(page.getByText('Request submitted. Check Subscription for updates.',{exact:true}));
+  assert.equal(await page.getByRole('radio').count(),3);
+  await page.getByRole('radio',{name:'Pearl',exact:true}).check();
+  await shown(page.getByText('Zoom in and tap the delivery point, or enter its coordinates below.'));
+  await page.locator('[data-delivery-map]').click();
+  assert.equal(await page.getByLabel('Pin coordinates').inputValue(),'14.330000, 120.950000');
+  const review = page.getByRole('dialog',{name:'Confirm NFC card order'});
+  await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
+  await shown(review.getByText('Sample delivery address',{exact:true}));
+  await review.getByRole('button',{name:'Edit details'}).click();
+  assert.equal(purchaseRequests.length,0);
+  await page.getByRole('button',{name:'Review NFC card order',exact:true}).click();
+  await review.getByRole('button',{name:'Confirm order'}).click();
+  await shown(page.locator('.nfc-order-receipt').getByRole('heading',{name:'Order received'}));
+  await gone(page.locator('.nfc-order-receipt'));
+  await shown(page.getByRole('link',{name:'Open delivery pin in Google Maps',exact:true}));
   adminMode = true;
   await page.setViewportSize({width: 1600, height: 900});
   await page.goto(base + '#admin');
