@@ -29,6 +29,7 @@ const primary = [
 
 const state = {
   session: null,
+  sidebarOpen: false,
   member: null,
   draft: null,
   recovery: false,
@@ -128,11 +129,13 @@ function navigation(links, page) {
 function shell(page, content) {
   const personal = workspaceLinks(state.member);
   const layout = !state.session ? 'public-shell' : state.member?.role === 'nurse' ? 'nurse-shell' : '';
+  const sidebarOpen = !!state.session && state.sidebarOpen;
+  const jobsBoard = page === 'jobs' || (page === 'home' && state.member?.role === 'nurse' && !state.member.suspended);
   const desktopAuth = state.session ? '<button type="button" class="button outline" data-action="logout">Log out</button>'
     : `${nav('login', 'Log in', 'outline desktop-login')}${nav('signup', 'Sign up')}`;
   const mobileItems = state.session ? [...primary, ...personal] : [...primary, ['login', 'Log in']];
-  root.innerHTML = `<div class="app-shell ${layout}">
-    <aside class="sidebar">${brand}
+  root.innerHTML = `<div class="app-shell ${layout}${sidebarOpen ? ' sidebar-open' : ''}">
+    <aside id="desktop-sidebar" class="sidebar"${sidebarOpen ? '' : ' hidden'}>${brand}
       <nav aria-label="Main navigation">${navigation(primary, page)}</nav>
       ${personal.length ? `<nav class="workspace-nav" aria-label="Account navigation">${navigation(personal, page)}</nav>` : ''}
       <div class="sidebar-footer">Sync Your Skills.<br>Build Your Future.</div>
@@ -140,11 +143,14 @@ function shell(page, content) {
     <div class="workspace">
       <header class="topbar"><div class="mobile-brand">${brand}</div>
         <span class="workspace-label">${state.member ? html({nurse: 'Nurse workspace', employer: 'Employer workspace', admin: 'Administration'}[state.member.role]) : 'Nursing career platform'}</span>
-        <div class="actions top-actions">${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>
+        <div class="actions top-actions">
+          ${state.session ? `<button class="button outline sidebar-toggle" type="button" data-action="sidebar" aria-expanded="${sidebarOpen}" aria-controls="desktop-sidebar">${sidebarOpen ? 'Close sidebar' : 'Open sidebar'}</button>` : ''}
+          ${desktopAuth}<button class="button outline menu-button" type="button" data-action="menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+        </div>
         ${layout === 'public-shell' ? `<nav class="public-nav" aria-label="Main navigation">${navigation(primary, page)}</nav>` : ''}
         <nav id="mobile-menu" aria-label="Mobile navigation" hidden>${navigation(mobileItems, page)}</nav>
       </header>
-      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : ''}" tabindex="-1">
+      <main id="main" class="content${swipeRoutes.has(page) ? ' swipe-content' : page === 'cpd' ? ' cpd-content' : jobsBoard ? ' jobs-content' : ''}" tabindex="-1">
         <div id="live-update" class="notice live-update" hidden>
           <span role="status">Updated records are available.</span>
           <button type="button" class="button outline" data-action="refresh-live">Refresh data</button>
@@ -349,6 +355,7 @@ function hasEdits() {
 
 function deferRefresh() {
   return state.pending || hasEdits() || document.querySelector('#main details[open]')
+    || document.getElementById('desktop-sidebar')?.contains(document.activeElement)
     || document.getElementById('mobile-menu')?.getClientRects().length;
 }
 
@@ -378,7 +385,7 @@ function flushRefresh() {
 function animatePageEntry(main) {
   if (!main?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const groups = [
-    '.card', '.catalog-banner', '.job-board-search', '.swipe-header',
+    '.card', '.catalog-banner', '.swipe-header',
     '.landing-photo', '.landing-search', '.landing-copy > *', '.page-head h1', '.page-head p',
     '.page-head > .button', '.page-head > .actions', '#jooble-listings', '.notice', '.empty',
   ].join(', ');
@@ -523,6 +530,7 @@ async function updateAuth(action, form, data) {
 }
 
 function clearAccount() {
+  state.sidebarOpen = false;
   state.swipeReviewed.clear();
   state.cpdReviewed.clear();
   Object.assign(state, {session: null, member: null, cv: null, profile: null, draft: null, saved: [], recovery: false});
@@ -854,6 +862,18 @@ function setMobileMenu(open, restoreFocus = false) {
   if (restoreFocus) toggle.focus({preventScroll: true});
 }
 
+function setSidebar(open) {
+  const sidebar = document.getElementById('desktop-sidebar');
+  const toggle = root.querySelector('[data-action="sidebar"]');
+  state.sidebarOpen = open;
+  root.querySelector('.app-shell').classList.toggle('sidebar-open', open);
+  sidebar.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.textContent = open ? 'Close sidebar' : 'Open sidebar';
+  if (open) (sidebar.querySelector('[aria-current="page"]') ?? sidebar.querySelector('nav a'))?.focus({preventScroll: true});
+  else toggle.focus({preventScroll: true});
+}
+
 function bindSwipeCards(container) {
   let drag;
   container.addEventListener('pointerdown', (event) => {
@@ -905,6 +925,10 @@ async function handleClick(event) {
     setMobileMenu(button.getAttribute('aria-expanded') === 'false');
     return;
   }
+  if (target === 'sidebar') {
+    setSidebar(!state.sidebarOpen);
+    return;
+  }
   button.disabled = true;
   state.pending += 1;
   try {
@@ -934,9 +958,13 @@ async function initialize() {
   });
   root.addEventListener('click', handleClick);
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && document.getElementById('mobile-menu')?.getClientRects().length) {
+    if (event.key !== 'Escape') return;
+    if (document.getElementById('mobile-menu')?.getClientRects().length) {
       event.preventDefault();
       setMobileMenu(false, true);
+    } else if (document.getElementById('desktop-sidebar')?.getClientRects().length) {
+      event.preventDefault();
+      setSidebar(false);
     }
   });
   document.querySelector('.skip').addEventListener('click', (event) => {

@@ -56,12 +56,12 @@ export function jobsPage(jobs, saved, nurse, ready, jooble, {title = 'Find Jobs'
   return `<div class="catalog-banner jobs-banner">${heading(html(title), 'Search nursing vacancies and review their requirements before applying.',
     nurse ? nav('swipe', 'Swipe jobs') + nav('matching', 'Job recommendations', 'secondary') : '')}</div>`
     + (ready ? '' : '<p class="notice">Live job listings require a connected cloud project.</p>')
-    + `<form class="job-board ${nurse ? 'nurse-board' : ''}" data-filter="jobs">
-      <div class="job-board-search">${field('search', 'Search role, employer, skill, or location', '', {type: 'search', placeholder: 'Search nursing jobs'})}</div>
-      <section class="card job-board-filters" aria-labelledby="job-filters-title">
-        <div class="job-filter-heading"><h2 id="job-filters-title">Filters</h2><button class="button outline" type="reset">Reset</button></div>
+    + `<form class="job-board" data-filter="jobs">
+      <section class="card filters job-board-filters" aria-label="Job filters">
+        ${field('search', 'Search role, employer, skill, or location', '', {type: 'search', placeholder: 'Search nursing jobs'})}
         ${select('market', 'Location filter', [['', 'All locations'], ...markets])}
         ${nurse ? select('list', 'Show', [['all', 'All jobs'], ['saved', 'Saved jobs']], list) : ''}
+        <button class="button outline" type="reset">Reset</button>
       </section>
       <div class="job-board-results" aria-label="Job results">
         <div id="job-results">${jobCards(jobs, saved, jooble, {list})}</div>

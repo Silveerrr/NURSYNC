@@ -44,7 +44,7 @@ h3 { font-size: 1.05rem; }
 p { margin: 0 0 .75rem; }
 .skip { position: fixed; z-index: 30; top: .5rem; left: .5rem; transform: translateY(-180%); background: white; padding: .75rem; }
 .skip:focus { transform: translateY(0); }
-.app-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+.app-shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100vh; }
 .sidebar {
   position: sticky; top: 0; height: 100vh; overflow-y: auto;
   display: flex; flex-direction: column; padding: 1.7rem 1rem 1rem;
@@ -91,7 +91,7 @@ p { margin: 0 0 .75rem; }
   background: rgb(255 255 255 / 94%); border-bottom: 1px solid var(--line); backdrop-filter: blur(10px);
 }
 .workspace-label { color: var(--muted); font-size: .92rem; font-weight: 650; }
-.mobile-brand, .topbar .menu-button, #mobile-menu { display: none; }
+.mobile-brand, .topbar .menu-button, .topbar .sidebar-toggle, #mobile-menu { display: none; }
 .content { width: 100%; max-width: 1210px; flex: 1; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem); }
 .content:focus { outline: none; }
 footer {
@@ -283,10 +283,14 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .public-nav { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .15rem 1.25rem; padding-top: .35rem; border-top: 1px solid var(--line); }
 .public-nav a { padding: .45rem 0; text-decoration: none; font-weight: 650; }
 .public-nav a[aria-current], .public-nav a:hover { text-decoration: underline; }
-.nurse-shell { grid-template-columns: 176px minmax(0, 1fr); }
 .nurse-shell .sidebar { padding-inline: .65rem; }
 .nurse-shell .sidebar nav a { padding-inline: .55rem; }
 .nurse-shell .sidebar .brand { margin-inline: .25rem; }
+@media (min-width: 901px) {
+  .app-shell.sidebar-open { grid-template-columns: 240px minmax(0, 1fr); }
+  .nurse-shell.sidebar-open { grid-template-columns: 176px minmax(0, 1fr); }
+  .app-shell:not(.sidebar-open) .mobile-brand, .topbar .sidebar-toggle { display: inline-flex; }
+}
 
 .public-landing { background: var(--mint); border: 1px solid var(--line); border-radius: 1.3rem; padding: clamp(1.25rem, 4vw, 3rem); }
 .landing-intro { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: clamp(1rem, 4vw, 3rem); }
@@ -316,14 +320,12 @@ textarea { min-height: 6.2rem; resize: vertical; }
 .catalog-banner .page-head { margin: 0; }
 
 .job-board { display: grid; gap: 1rem; align-items: start; }
-.nurse-board { grid-template-columns: minmax(0, 1fr) minmax(190px, 245px); grid-template-rows: auto 1fr; grid-template-areas: "search filters" "results filters"; }
-.nurse-board .job-board-search { grid-area: search; }
-.nurse-board .job-board-filters { grid-area: filters; }
-.nurse-board .job-board-results { grid-area: results; }
-.job-board-search .field, .job-board-filters { margin: 0; }
-.job-filter-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .75rem; }
-.job-filter-heading h2 { margin: 0; }
-.job-board-results #job-results, .job-board-results #jooble-results section { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jobs-content { max-width: 1500px; }
+.job-board-filters { margin: 0; padding: .9rem clamp(.85rem, 2vw, 1.35rem); }
+.job-board-filters .field { min-width: min(100%, 8rem); }
+.job-board-filters .field:first-child { flex-basis: 16rem; }
+.job-board-filters .button { min-height: 44px; }
+.job-board-results #job-results, .job-board-results #jooble-results section { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .job-board-results #jooble-results h2, .job-board-results .empty, .job-board-results .notice { grid-column: 1 / -1; }
 .job-board-results .notice { margin: 0; }
 .catalog-grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
@@ -336,6 +338,8 @@ textarea { min-height: 6.2rem; resize: vertical; }
   object-fit: cover; object-position: center 42%; background: var(--mint);
 }
 .catalog-card-photo.photo-team { object-position: center 54%; }
+.job-board-results .catalog-card-photo { height: clamp(9rem, 16vw, 13rem); }
+.job-board-results .catalog-card-body h3 { font-size: 1.16rem; }
 .catalog-card-body { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: clamp(1rem, 2.4vw, 1.55rem); }
 .catalog-card-body > :last-child { margin-bottom: 0; }
 .catalog-card-body .badge { align-self: flex-start; }
@@ -401,12 +405,11 @@ textarea { min-height: 6.2rem; resize: vertical; }
 
 @media (max-width: 900px) {
   .public-nav { display: none; }
-  .nurse-shell { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  .landing-intro, .landing-search-form, .landing-tools, .nurse-board { grid-template-columns: minmax(0, 1fr); }
+  .landing-intro, .landing-search-form, .landing-tools { grid-template-columns: minmax(0, 1fr); }
   .landing-photo { aspect-ratio: 9 / 5; }
-  .nurse-board { grid-template-rows: auto; grid-template-areas: "search" "filters" "results"; }
+  .job-board-filters .field:first-child { flex-basis: 100%; }
 }
 @media (max-width: 560px) {
   .job-board-results #job-results, .job-board-results #jooble-results section { grid-template-columns: minmax(0, 1fr); }
