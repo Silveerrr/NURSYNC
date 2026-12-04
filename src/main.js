@@ -107,7 +107,16 @@ function playIntro() {
   intro.addEventListener('animationend', (event) => {
     if (event.target === intro) intro.remove();
   });
-  setTimeout(() => intro.remove(), 2000);
+  const loadTimeout = setTimeout(() => intro.remove(), 4000);
+  Promise.all(Array.from(intro.querySelectorAll('img'), (image) => image.decode())).then(() => {
+    clearTimeout(loadTimeout);
+    if (!intro.isConnected) return;
+    intro.classList.add('intro-ready');
+    setTimeout(() => intro.remove(), 3500);
+  }, () => {
+    clearTimeout(loadTimeout);
+    intro.remove();
+  });
 }
 
 function navigation(links, page) {

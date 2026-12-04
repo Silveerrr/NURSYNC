@@ -150,8 +150,20 @@ try {
     await route.fulfill({json: data});
   };
   await context.route(projectUrl + '/**', serveFixture);
+  const jooblePhotoFixtures = [
+    ['Company Nurse', 'workplace-screening'],
+    ['Occupational Health Nurse', 'workplace-vitals'],
+    ['USRN (Registered Nurse)', 'nurse-portrait'],
+    ['Nurse Interviewer (Risk Assessment)', 'health-assessment'],
+    ['Remote Triage Nurse', 'telehealth'],
+  ];
   await context.route('**/api/jooble', (route) => route.fulfill({json: {
-    enabled: true, jobs: [{title: 'Clinic Nurse', company: 'Partner clinic', location: 'Cebu', link: 'https://ph.jooble.org/jdp/123'}],
+    enabled: true, jobs: [
+      {title: 'Clinic Nurse', company: 'Partner clinic', location: 'Cebu', link: 'https://ph.jooble.org/jdp/123'},
+      ...jooblePhotoFixtures.map(([title], index) => ({
+        title, company: 'Partner employer', location: 'Manila', link: 'https://ph.jooble.org/jdp/' + (124 + index),
+      })),
+    ],
   }}));
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
@@ -161,7 +173,9 @@ try {
   const gone = (locator) => locator.waitFor({state: 'hidden', timeout: 12000});
 
   await page.goto(base);
-  await page.waitForFunction(() => document.querySelector('.brand-intro .brand-mark')?.naturalWidth > 0);
+  const intro = page.locator('.brand-intro.intro-ready');
+  await shown(intro);
+  assert.equal(await intro.evaluate((element) => getComputedStyle(element).animationDuration), '2.8s');
   await shown(page.getByRole('heading', {name: /Sync your skills/}));
   await gone(page.locator('.brand-intro'));
   await page.waitForFunction(() => document.querySelector('.landing-photo')?.naturalWidth > 0);
@@ -248,7 +262,14 @@ try {
   await page.getByRole('link', {name: 'Find Jobs', exact: true}).click();
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
   await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
-  assert.equal(await page.getByRole('link', {name: 'View on Jooble'}).getAttribute('href'), 'https://ph.jooble.org/jdp/123');
+  const joobleCards = page.locator('#jooble-results article');
+  const clinicCard = joobleCards.filter({has: page.getByRole('heading', {name: 'Clinic Nurse', exact: true})});
+  assert.equal(await clinicCard.getByRole('link', {name: 'View on Jooble'}).getAttribute('href'), 'https://ph.jooble.org/jdp/123');
+  for (const [title, photo] of jooblePhotoFixtures) {
+    const card = joobleCards.filter({has: page.getByRole('heading', {name: title, exact: true})});
+    const image = card.locator('.catalog-card-photo');
+    assert.ok((await image.getAttribute('src')).includes(photo));
+  }
   await page.goto(base + '#swipe');
   const swipeCard = page.locator('[data-swipe-id]');
   await shown(swipeCard.getByRole('heading', {name: 'Staff nurse'}));

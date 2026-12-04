@@ -18,14 +18,14 @@ export function jobCards(jobs, saved, jooble, {search = '', market = '', list = 
     [entry.title, entry.company, entry.location, ...entry.skills].join(' ').toLowerCase().includes(query)
     && (!market || entry.market === market) && (list !== 'saved' || saved.includes(entry.id)));
   if (usingSamples) return `<p class="notice">Sample jobs are for preview only. Applications open when live vacancies are available.</p>
-    ${matches.length ? matches.map((job) => vacancyCard(job, false, null, true)).join('') : empty('No sample jobs match your search.')}`;
+    ${matches.length ? matches.map((job, index) => vacancyCard(job, false, null, true, index)).join('') : empty('No sample jobs match your search.')}`;
   if (!matches.length) return empty(list === 'saved' ? 'No saved jobs match your search.'
     : jobs.length ? 'No jobs match your search.' : 'No NURSYNC employer vacancies have been published yet.');
-  return matches.map((job) => vacancyCard(job, saved.includes(job.id))).join('');
+  return matches.map((job, index) => vacancyCard(job, saved.includes(job.id), null, false, index)).join('');
 }
 
-function vacancyCard(job, saved, match, sample = false) {
-  const photo = match ? '' : jobPhoto(job.title);
+function vacancyCard(job, saved, match, sample = false, position = 0) {
+  const photo = match ? '' : jobPhoto(job.title, position);
   return `<article class="card listing${photo ? ' catalog-card' : ''}">${photo}<div${photo ? ' class="catalog-card-body"' : ''}><h2>${html(job.title)}</h2>${vacancyDetails(job)}
     ${sample ? badge('Sample job') : ''}
     ${job.skills.length ? `<div class="chips">${job.skills.map(badge).join('')}</div>` : ''}
@@ -43,7 +43,7 @@ export function joobleCards(feed, {search = '', market = '', list = ''} = {}) {
   const jobs = feed.jobs.filter((job) => [job.title, job.company, job.location].join(' ').toLowerCase().includes(search.toLowerCase()));
   return `<section aria-labelledby="jooble-listings"><h2 id="jooble-listings">Nursing jobs from Jooble</h2>
     ${feed.unavailable ? empty('Jooble listings are temporarily unavailable.')
-      : jobs.length ? jobs.map((job) => `<article class="card listing catalog-card">${jobPhoto(job.title)}
+      : jobs.length ? jobs.map((job, index) => `<article class="card listing catalog-card">${jobPhoto(job.title, index)}
       <div class="catalog-card-body"><h3>${html(job.title)}</h3>
       <p>${[job.company, job.location, job.salary].filter(Boolean).map(html).join(' · ')}</p>
       <div class="catalog-card-action"><a class="button outline" href="${html(safeUrl(job.link))}" target="_blank" rel="noopener noreferrer">View on Jooble</a></div>
@@ -101,7 +101,7 @@ export function swipePage(jobs, saved, reviewed) {
     + (sample ? '<p class="notice">Practice with sample jobs until employers publish vacancies.</p>' : '')
     + `<section class="swipe-deck" aria-label="Vacancy cards">
       ${job ? `<p class="muted swipe-count">${remaining.length} ${remaining.length === 1 ? 'job' : 'jobs'} to review</p>
-        <div class="swipe-card" data-swipe-id="${html(job.id)}">${vacancyCard(job, false, null, sample)}
+        <div class="swipe-card" data-swipe-id="${html(job.id)}">${vacancyCard(job, false, null, sample, queue.indexOf(job))}
           <span class="swipe-feedback swipe-feedback-left" aria-hidden="true">Skip</span>
           <span class="swipe-feedback swipe-feedback-right" aria-hidden="true">Save</span>
         </div>
