@@ -375,6 +375,26 @@ function flushRefresh() {
   queueMicrotask(() => requestRefresh(true));
 }
 
+function animatePageEntry(main) {
+  if (!main?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const groups = [
+    '.card', '.catalog-banner', '.job-board-search', '.swipe-header',
+    '.landing-photo', '.landing-search', '.landing-copy > *', '.page-head h1', '.page-head p',
+    '.page-head > .button', '.page-head > .actions', '#jooble-listings', '.notice', '.empty',
+  ].join(', ');
+  const visible = [...main.querySelectorAll(groups)].filter((item) => {
+    if (item.parentElement.closest(groups)) return false;
+    const {top, bottom, height} = item.getBoundingClientRect();
+    return height > 0 && bottom > 0 && top < innerHeight + 120;
+  });
+  visible.forEach((item, index) => {
+    item.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'translateY(0)'}], {
+      id: 'page-entry', duration: 260, delay: Math.min(index * 36, 144),
+      easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards',
+    });
+  });
+}
+
 async function render({focus = false, keepPosition = false, live = false} = {}) {
   const id = ++state.renderId;
   const [page, params] = route();
@@ -429,6 +449,7 @@ async function render({focus = false, keepPosition = false, live = false} = {}) 
   }
   if (focus) root.querySelector('h1')?.focus({preventScroll: true});
   window.scrollTo(0, y);
+  if (focus) animatePageEntry(document.getElementById('main'));
 }
 
 function passwordLength(password) {

@@ -84,6 +84,12 @@ try {
   }
   await wireRealtime(context);
   await context.addInitScript(() => {
+    window.pageEntries = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (options?.id === 'page-entry') window.pageEntries.push({element: this, delay: options.delay});
+      return animate.call(this, keyframes, options);
+    };
     window.NDEFReader = class extends EventTarget {
       async write(payload) { window.writtenCardUrl = payload.records[0].data; }
       async scan({signal}) {
@@ -191,9 +197,18 @@ try {
   await shown(page.getByRole('heading', {name: 'Clinic Nurse'}));
   assert.match(await page.locator('.jobs-banner').evaluate((banner) => getComputedStyle(banner).backgroundImage), /nursing-team/);
   await gone(page.getByRole('heading', {name: 'Staff nurse'}));
+  assert.ok(await page.evaluate(() => {
+    const entries = window.pageEntries.filter(({element}) => element.isConnected);
+    return entries.some(({element, delay}) => element.matches('.jobs-banner') && delay === 0)
+      && entries.some(({element, delay}) => element.matches('#jooble-results article') && delay > 0);
+  }));
   await page.getByRole('button', {name: 'Reset', exact: true}).click();
   await shown(page.getByRole('heading', {name: 'Staff nurse'}));
+  await page.emulateMedia({reducedMotion: 'reduce'});
   await page.getByRole('link', {name: 'CV Creator', exact: true}).click();
+  await shown(page.getByRole('heading', {name: 'CV Creator', exact: true}));
+  assert.equal(await page.evaluate(() => window.pageEntries.some(({element}) => element.isConnected)), false);
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.getByLabel('Full name and credentials').fill('Ada Cruz, RN');
   await page.getByLabel('Professional summary').fill('A bilingual nurse with community experience.');
   await page.getByLabel('Professional email').fill('private@example.test');
