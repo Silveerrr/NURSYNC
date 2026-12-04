@@ -92,9 +92,9 @@ For local development, copy `.env.example` to `.env.local`. On Vercel, use the p
 | `VITE_SUPPORT_EMAIL` | The team's official support email when ready. Used in the FAQ and Contact Us. |
 | `VITE_SOCIAL_URL` | The team's official HTTPS social profile. |
 | `VITE_PRIVACY_URL`, `VITE_TERMS_URL` | HTTPS URLs for the approved policies. Until supplied, the built-in pages identify their text as drafts. |
-| `OPENAI_API_KEY` | Server-only OpenAI API key for the FAQ assistant. Add it as a Production **Secret** in Vercel and redeploy. Use the exact name without a `VITE_` prefix. |
+| `GEMINI_API_KEY` | Server-only Gemini API key from Google AI Studio for the FAQ assistant. Add it as a Production **Secret** in Vercel and redeploy. Use the exact name without a `VITE_` prefix. |
 
-The FAQ assistant calls the OpenAI Responses API with public NURSYNC reference material and the latest chat turns. The static FAQ works without a key. NURSYNC does not save the chat to Supabase. Test the deployed endpoint with an app question, a nursing question, and an unrelated question after setting the key. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) · [Vercel environment variables](https://vercel.com/docs/environment-variables)
+The FAQ assistant calls the Gemini API with public NURSYNC reference material and the latest chat turns. The static FAQ works without a key. NURSYNC does not save the chat to Supabase. Test the deployed endpoint with an app question, a nursing question, and an unrelated question after setting the key. [Gemini API keys](https://ai.google.dev/gemini-api/docs/api-key) · [Vercel environment variables](https://vercel.com/docs/environment-variables)
 
 Use the following link targets for the Supabase Confirm signup and Reset password templates. The app displays a confirmation button before redeeming the link and accepts a valid link on another browser or device. [Supabase email template variables](https://supabase.com/docs/guides/auth/auth-email-templates)
 

@@ -13,7 +13,7 @@ export function faqChat() {
         placeholder: 'How do I share my CV?'})}
       <div class="actions">${submit('Ask assistant')}<a href="#contact">Contact support</a></div>
     </form>
-    <p class="muted faq-chat-privacy" id="faq-chat-privacy">Questions are sent to OpenAI. Keep patient information and personal details out of the chat.</p>
+    <p class="muted faq-chat-privacy" id="faq-chat-privacy">Questions are sent to Google Gemini. Keep patient information and personal details out of the chat.</p>
     <p class="faq-chat-status" data-faq-chat-status role="status"></p>
   </section>`;
 }

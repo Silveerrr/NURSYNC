@@ -17,16 +17,11 @@ The Philippines PRC CPDAS program directory is ${prcPrograms}.
 NFC cards cost ₱149 and are available for delivery or pickup at DLSHSI. In Subscription, choose a design, optionally enter a name for the card, select fulfillment, and review the order. Delivery requires an address and pin. The team confirms payment and fulfillment details.
 For account or order help, open Contact Us in the NURSYNC navigation. Never ask for passwords, API keys, or identifiable patient data.`;
 
-const format = {
-  type: 'json_schema',
-  name: 'nursync_faq_answer',
-  strict: true,
-  schema: {
-    type: 'object',
-    properties: {topic: {type: 'string', enum: ['nursync', 'nursing', 'outside']}, answer: {type: 'string'}},
-    required: ['topic', 'answer'],
-    additionalProperties: false,
-  },
+const answerSchema = {
+  type: 'object',
+  properties: {topic: {type: 'string', enum: ['nursync', 'nursing', 'outside']}, answer: {type: 'string'}},
+  required: ['topic', 'answer'],
+  additionalProperties: false,
 };
 
 let rateWindow = 0;
@@ -50,7 +45,7 @@ function json(body, status = 200, headers = {}) {
 }
 
 export async function POST(request) {
-  const key = process.env.OPENAI_API_KEY?.trim();
+  const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return json({error: 'The FAQ assistant is not available yet. Browse the FAQs below or contact support.'}, 503);
 
   const origin = request.headers.get('origin');
@@ -74,28 +69,31 @@ export async function POST(request) {
       || message.content.length > (index % 2 ? 2200 : 1200))) return json(invalid, 400);
   if (!withinRateLimit(request)) return json({error: 'Too many questions. Try again in a minute.'}, 429, {'Retry-After': '60'});
 
+  const conversation = JSON.stringify(messages.map(({role, content}) => ({role, content})));
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
       method: 'POST',
-      headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json'},
+      headers: {'x-goog-api-key': key, 'Content-Type': 'application/json'},
       redirect: 'error',
       signal: AbortSignal.timeout(18_000),
       body: JSON.stringify({
-        model: 'gpt-5-mini',
-        instructions,
-        input: JSON.stringify(messages.map(({role, content}) => ({role, content}))),
-        text: {format},
-        reasoning: {effort: 'minimal'},
-        max_output_tokens: 650,
-        store: false,
+        systemInstruction: {parts: [{text: instructions}]},
+        contents: [{role: 'user', parts: [{text: conversation}]}],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseJsonSchema: answerSchema,
+          thinkingConfig: {thinkingLevel: 'MINIMAL'},
+          maxOutputTokens: 650,
+        },
       }),
     });
     if (!response.ok) return json({error: unavailable}, 503);
     const result = await response.json();
-    const parts = result.output?.filter((item) => item.type === 'message').flatMap((item) => item.content) ?? [];
-    if (parts.some((part) => part.type === 'refusal')) return json({answer: redirect});
-    if (result.status !== 'completed') return json({error: unavailable}, 503);
-    const reply = JSON.parse(parts.find((part) => part.type === 'output_text')?.text ?? '{}');
+    const candidate = result.candidates?.[0];
+    if (result.promptFeedback?.blockReason || candidate?.finishReason === 'SAFETY') return json({answer: redirect});
+    if (candidate?.finishReason !== 'STOP') return json({error: unavailable}, 503);
+    const output = candidate.content?.parts?.filter((part) => !part.thought).map((part) => part.text).join('');
+    const reply = JSON.parse(output || '{}');
     if (reply.topic === 'outside') return json({answer: redirect});
     if (!['nursync', 'nursing'].includes(reply.topic) || typeof reply.answer !== 'string'
       || !reply.answer.trim() || reply.answer.length > 2200) return json({error: unavailable}, 503);
