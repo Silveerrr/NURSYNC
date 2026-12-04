@@ -125,7 +125,7 @@ export function cpdList(list, {search = '', mode = ''} = {}) {
   const query = search.toLowerCase();
   const courses = (samples ? sampleCourses : list).filter((course) => [course.title, course.provider].join(' ').toLowerCase().includes(query)
     && (!mode || course.mode === mode));
-  const intro = samples ? '<p class="notice">Sample programs are for preview only. Registration and CPD credit are unavailable for these examples.</p>' : '';
+  const intro = samples ? '<p class="notice cpd-sample-note">Sample programs offer no registration or CPD credit.</p>' : '';
   return intro + (courses.length ? `<div class="catalog-grid">` + courses.map((course) => `<article class="card listing catalog-card">
     ${coursePhoto(course.title)}<div class="catalog-card-body"><h2>${html(course.title)}</h2><p>${html(course.provider)}</p>
       <div class="chips">${samples ? badge('Sample program') : ''}${badge(course.kind)}${badge(course.mode)}${samples ? '' : badge(course.units + ' CPD units')}</div>
@@ -137,12 +137,14 @@ export function cpdList(list, {search = '', mode = ''} = {}) {
 }
 
 export function cpdPage(list, ready) {
-  return `<div class="catalog-banner cpd-banner">${heading('CPD Finder', 'Search nursing seminars, webinars, and training programs.')}</div>`
-    + `<section class="card"><p>Verify program accreditation and approved units in ${external(prcPrograms, 'PRC CPDAS')} before registering with a provider.</p>
+  return `<div class="cpd-catalog">
+    <div class="catalog-banner cpd-banner">${heading('CPD Finder', 'Find nursing seminars, webinars, and training.')}</div>
+    <section class="card cpd-tools"><p>Verify accreditation and units in ${external(prcPrograms, 'PRC CPDAS')} before registering.</p>
       ${ready ? '' : '<p class="notice">Published CPD listings require a connected cloud project.</p>'}
-      <form class="filters" data-filter="cpd">${field('search', 'Search by title or provider', '', {type: 'search'})}
+      <form class="filters" data-filter="cpd">${field('search', 'Title or provider', '', {type: 'search'})}
         ${select('mode', 'Delivery format', [['', 'Any format'], 'Online', 'In person', 'Hybrid'])}</form>
-    </section><div id="cpd-results">${cpdList(list)}</div>`;
+    </section><div id="cpd-results">${cpdList(list)}</div>
+  </div>`;
 }
 
 export function alertsPage(notifications) {

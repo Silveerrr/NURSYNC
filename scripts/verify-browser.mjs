@@ -376,6 +376,15 @@ try {
   await visitor.goto(base + '#cpd');
   await shown(visitor.getByRole('heading', {name: 'Patient Safety and Medication Checks'}));
   assert.match(await visitor.locator('.cpd-banner').evaluate((banner) => getComputedStyle(banner).backgroundImage), /clinical-learning/);
+  for (const [width, height] of [[390, 844], [360, 620]]) {
+    await visitor.setViewportSize({width, height});
+    const card = visitor.locator('#cpd-results .catalog-card').first();
+    const cardBounds = await card.boundingBox();
+    const photoBounds = await card.locator('.catalog-card-photo').boundingBox();
+    assert.ok(cardBounds.width >= width * .9 && cardBounds.height >= height * .77);
+    assert.ok(photoBounds.height >= 144);
+    assert.ok(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   assert.equal(await visitor.getByText('Sample program', {exact: true}).count(), 4);
   assert.equal(await visitor.locator('#cpd-results .catalog-card-photo').evaluateAll((photos) => new Set(photos.map((photo) => photo.src)).size), 4);
   await visitor.locator('#cpd-results .catalog-card-photo').first().scrollIntoViewIfNeeded();
